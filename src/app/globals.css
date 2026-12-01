@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #ecfeff;
+  --color-brand-100: #cffafe;
+  --color-brand-500: #0ea5e9;
+  --color-brand-600: #0284c7;
+  --color-brand-700: #0369a1;
+  --color-accent-500: #0f766e;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  --bg: #f8fafc;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.container-x {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 0.6rem;
+  font-weight: 600;
+  padding: 0.6rem 1.1rem;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+.btn-primary {
+  background: var(--color-brand-600);
+  color: white;
+}
+.btn-primary:hover {
+  background: var(--color-brand-700);
+}
+.btn-ghost {
+  background: white;
+  border: 1px solid #e2e8f0;
+  color: var(--color-ink);
+}
+.btn-ghost:hover {
+  border-color: var(--color-brand-500);
+}
+.card {
+  background: white;
+  border: 1px solid #e9eef4;
+  border-radius: 0.9rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.input {
+  width: 100%;
+  border: 1px solid #d8e0ea;
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  background: white;
+  outline: none;
+}
+.input:focus {
+  border-color: var(--color-brand-500);
+  box-shadow: 0 0 0 3px var(--color-brand-100);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
