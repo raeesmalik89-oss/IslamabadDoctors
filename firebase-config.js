@@ -25,6 +25,7 @@ let db, auth, isFirebaseReady = false;
 function initFirebase() {
   try {
     if (typeof firebase === 'undefined') return false;
+    if (firebaseConfig.projectId.startsWith('REPLACE')) return false;
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     db   = firebase.firestore();
     auth = firebase.auth();
