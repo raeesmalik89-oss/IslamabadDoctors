@@ -5,20 +5,20 @@
 // STEP 4: Copy your config values below
 // ─────────────────────────────────────────────
 const firebaseConfig = {
-  apiKey:            "REPLACE_WITH_YOUR_API_KEY",
-  authDomain:        "REPLACE_WITH_YOUR_PROJECT.firebaseapp.com",
-  projectId:         "REPLACE_WITH_YOUR_PROJECT_ID",
-  storageBucket:     "REPLACE_WITH_YOUR_PROJECT.appspot.com",
-  messagingSenderId: "REPLACE_WITH_YOUR_SENDER_ID",
-  appId:             "REPLACE_WITH_YOUR_APP_ID"
+  apiKey:            "AIzaSyAOuAph5upqY6F4-OXgcN3qLCItKgJZNgs",
+  authDomain:        "docbook-islamabad.firebaseapp.com",
+  projectId:         "docbook-islamabad",
+  storageBucket:     "docbook-islamabad.firebasestorage.app",
+  messagingSenderId: "741662297819",
+  appId:             "1:741662297819:web:2a929ab6f61595c80346fe"
 };
 
 // WhatsApp Business number (with country code, no + or spaces)
 // e.g. Pakistani number: 923001234567
-const WHATSAPP_BUSINESS_NUMBER = "923001234567";
+const WHATSAPP_BUSINESS_NUMBER = "923168818693";
 
 // Admin email (set this to your email)
-const ADMIN_EMAIL = "admin@docbook.pk";
+const ADMIN_EMAIL = "raees.malik89@gmail.com";
 
 let db, auth, isFirebaseReady = false;
 
