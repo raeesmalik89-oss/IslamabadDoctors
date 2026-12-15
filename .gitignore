@@ -15,3 +15,10 @@ node_modules/
 # OS files
 .DS_Store
 Thumbs.db
+
+# API
+server/node_modules/
+server/dist/
+server/.env
+.env.*
+!.env.example

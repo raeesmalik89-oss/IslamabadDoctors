@@ -4,234 +4,147 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Find Doctors in Islamabad – DocBook Islamabad</title>
-  <meta name="description" content="Search and book verified doctors in Islamabad by specialty, area, gender and fee. Cardiologists, gynecologists, dermatologists, pediatricians and more. PMDC registered." />
-  <meta name="keywords" content="find doctor islamabad, doctor near me islamabad, specialist islamabad, book appointment islamabad, PMDC verified doctor, female doctor islamabad, cardiologist islamabad, gynecologist islamabad, pediatrician islamabad" />
+  <meta name="description" content="Search and book PMDC-verified doctors in Islamabad by specialty, sector (F-8, G-9, I-8…), hospital (Shifa, PIMS, Maroof, Ali Medical), gender and fee." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://raeesmalik89-oss.github.io/IslamabadDoctors/doctors.html" />
-  <!-- Open Graph -->
-  <meta property="og:title" content="Find Doctors in Islamabad – DocBook" />
-  <meta property="og:description" content="Search verified doctors by specialty and area in Islamabad. Instant appointment booking." />
-  <meta property="og:url" content="https://raeesmalik89-oss.github.io/IslamabadDoctors/doctors.html" />
+  <meta property="og:title" content="Find Doctors in Islamabad – DocBook Islamabad" />
+  <meta property="og:description" content="Search and book PMDC-verified doctors in Islamabad by specialty, sector (F-8, G-9, I-8…), hospital (Shifa, PIMS, Maroof, Ali Medical), gender and fee." />
   <meta property="og:type" content="website" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+  <meta name="theme-color" content="#0ea5e9" />
+  <!-- The one line to change per environment: where the DocBook API lives. -->
+  <meta name="docbook-api" content="http://localhost:8080" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏥%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
-
-<!-- NAVBAR -->
 <nav class="navbar">
   <div class="container nav-inner">
     <a href="index.html" class="logo">
-      <span class="logo-icon">🏥</span>
+      <span class="logo-icon" aria-hidden="true">🏥</span>
       <span class="logo-text">DocBook <span class="logo-sub">Islamabad</span></span>
     </a>
     <ul class="nav-links">
       <li><a href="index.html">Home</a></li>
-      <li><a href="doctors.html" class="active">Find Doctors</a></li>
-      <li><a href="index.html#specialties">Specialties</a></li>
-      <li><a href="index.html#about">About</a></li>
+      <li><a href="doctors.html" class="active" aria-current="page">Find Doctors</a></li>
+      <li><a href="appointments.html">My Appointments</a></li>
       <li><a href="community.html">Community</a></li>
       <li><a href="register-doctor.html" class="nav-cta">List Your Practice</a></li>
     </ul>
-    <div class="nav-actions">
-      
-    </div>
-    <button class="hamburger" onclick="toggleMobileMenu()">☰</button>
+    <button class="hamburger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobileMenu">☰</button>
   </div>
   <div class="mobile-menu" id="mobileMenu">
     <a href="index.html">Home</a>
     <a href="doctors.html">Find Doctors</a>
+    <a href="appointments.html">My Appointments</a>
+    <a href="register-doctor.html">List Your Practice</a>
   </div>
 </nav>
 
-<!-- PAGE HEADER -->
-<div class="page-header">
+<header class="page-header">
   <div class="container">
     <h1>Find Doctors in Islamabad</h1>
-    <p>Browse verified doctors by specialty, area, and availability</p>
+    <p>Search by specialty, sector, hospital and fee — then pick a real, open time slot.</p>
   </div>
-</div>
+</header>
 
-<!-- SEARCH BAR -->
 <div class="search-bar-sticky">
-  <div class="container search-bar-inner">
-    <input type="text" id="searchInput" placeholder="Search by name, specialty, or condition..." oninput="filterDoctors()" />
-    <select id="filterSpecialty" onchange="filterDoctors()">
-      <option value="">All Specialties</option>
+  <form class="container search-bar-inner" role="search" id="searchForm">
+    <label class="sr-only" for="searchInput">Search</label>
+    <input type="search" id="searchInput" placeholder="Doctor name, specialty or qualification…" maxlength="80" autocomplete="off" />
+    <label class="sr-only" for="filterSpecialty">Specialty</label>
+    <select id="filterSpecialty"><option value="">All specialties</option></select>
+    <label class="sr-only" for="filterSector">Sector</label>
+    <select id="filterSector"><option value="">All sectors</option></select>
+    <label class="sr-only" for="sortBy">Sort</label>
+    <select id="sortBy">
+      <option value="relevance">Sort: Best match</option>
+      <option value="fee_asc">Fee: Low to high</option>
+      <option value="fee_desc">Fee: High to low</option>
+      <option value="experience">Most experienced</option>
     </select>
-    <select id="filterArea" onchange="filterDoctors()">
-      <option value="">All Areas</option>
-    </select>
-    <select id="filterGender" onchange="filterDoctors()">
-      <option value="">Any Gender</option>
-      <option value="Male">Male</option>
-      <option value="Female">Female</option>
-    </select>
-    <select id="filterAvail" onchange="filterDoctors()">
-      <option value="">Any Availability</option>
-      <option value="available">Available Today</option>
-    </select>
-    <select id="sortBy" onchange="filterDoctors()">
-      <option value="rating">Sort: Top Rated</option>
-      <option value="fee_asc">Fee: Low to High</option>
-      <option value="fee_desc">Fee: High to Low</option>
-      <option value="experience">Most Experienced</option>
-    </select>
-  </div>
+  </form>
 </div>
 
-<!-- MAIN CONTENT -->
 <div class="container doctors-page-layout">
-
-  <!-- SIDEBAR FILTERS -->
-  <aside class="sidebar">
+  <aside class="sidebar" aria-label="Filters">
     <div class="sidebar-section">
-      <h3>Fee Range (PKR)</h3>
-      <div class="range-labels">
-        <span>0</span><span id="feeVal">5,000+</span>
-      </div>
-      <input type="range" id="feeRange" min="0" max="5000" step="500" value="5000" oninput="updateFeeLabel(this.value);filterDoctors()" />
+      <h3><label for="filterHospital">Hospital</label></h3>
+      <select id="filterHospital" class="full-width"><option value="">Any hospital or clinic</option></select>
     </div>
-
     <div class="sidebar-section">
-      <h3>Specialty</h3>
-      <div id="sidebarSpecialties" class="checkbox-list"></div>
+      <h3><label for="feeRange">Consultation fee</label></h3>
+      <div class="range-labels"><span>PKR 0</span><span id="feeVal">Any</span></div>
+      <input type="range" id="feeRange" min="500" max="10000" step="500" value="10000" />
     </div>
-
     <div class="sidebar-section">
-      <h3>Gender</h3>
-      <label class="radio-label"><input type="radio" name="sgender" value="" onchange="filterDoctors()" checked /> Any</label>
-      <label class="radio-label"><input type="radio" name="sgender" value="Male" onchange="filterDoctors()" /> Male</label>
-      <label class="radio-label"><input type="radio" name="sgender" value="Female" onchange="filterDoctors()" /> Female</label>
+      <h3><label for="filterGender">Doctor's gender</label></h3>
+      <select id="filterGender" class="full-width">
+        <option value="">Any</option>
+        <option value="female">Female</option>
+        <option value="male">Male</option>
+      </select>
     </div>
-
     <div class="sidebar-section">
-      <h3>Availability</h3>
-      <label class="checkbox-label">
-        <input type="checkbox" id="availToday" onchange="filterDoctors()" /> Available Today
-      </label>
+      <label class="checkbox-label"><input type="checkbox" id="openToday" /> Clinic open later today</label>
     </div>
-
-    <button class="btn-outline" style="width:100%;margin-top:8px" onclick="resetFilters()">Reset Filters</button>
+    <button type="button" class="btn-outline full-width" id="resetFilters">Reset filters</button>
   </aside>
 
-  <!-- RESULTS -->
   <main class="doctors-main">
-    <div class="results-header">
-      <span id="resultsCount">Loading...</span>
+    <div class="results-header" aria-live="polite">
+      <span id="resultsCount">Loading…</span>
       <span class="results-city">📍 Islamabad</span>
-      <span id="liveDataBadge" style="display:none;font-size:11px;padding:3px 8px;border-radius:20px;background:#dcfce7;color:#16a34a;font-weight:600;margin-left:8px"></span>
     </div>
     <div class="doctors-list" id="doctorsList"></div>
-    <div id="noResults" class="no-results" style="display:none">
-      <div class="no-results-icon">🔍</div>
-      <h3>No doctors found</h3>
-      <p>Try adjusting your filters or search terms</p>
-      <button class="btn-primary" onclick="resetFilters()">Clear Filters</button>
+    <button type="button" class="btn-outline load-more" id="loadMore" hidden>Show more doctors</button>
+    <div id="noResults" class="no-results" hidden>
+      <div class="no-results-icon" aria-hidden="true">🔍</div>
+      <h3>No doctors match these filters</h3>
+      <p>Try a nearby sector or remove the fee limit.</p>
+      <button type="button" class="btn-primary" id="noResultsReset">Clear filters</button>
     </div>
   </main>
 </div>
 
-<!-- BOOKING MODAL -->
-<div class="modal-overlay" id="bookingModal">
-  <div class="modal">
-    <button class="modal-close" onclick="closeModal('bookingModal')">✕</button>
-    <h2>Book Appointment</h2>
-    <div id="bookingDoctorInfo"></div>
-
-    <!-- Success state -->
-    <div id="bookingSuccess" style="display:none;text-align:center;padding:24px 0">
-      <div style="font-size:48px;margin-bottom:12px">✅</div>
-      <h3 style="margin-bottom:8px">Booking Confirmed!</h3>
-      <p style="color:#6b7280">We've sent your request to the doctor's clinic. They'll contact you on WhatsApp to confirm your slot.</p>
-      <button class="btn-primary" style="margin-top:20px;padding:10px 28px" onclick="closeModal('bookingModal')">Done</button>
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <span class="logo-icon" aria-hidden="true">🏥</span>
+      <span class="logo-text">DocBook <span class="logo-sub">Islamabad</span></span>
+      <p>Doctor booking for Islamabad — every listed doctor's PMDC registration is checked before they go live.</p>
     </div>
-
-    <form id="bookingForm" onsubmit="confirmBooking(event)">
-      <!-- hidden fields -->
-      <input type="hidden" name="_subject" id="bookingSubject" value="New Appointment Booking – DocBook Islamabad" />
-      <input type="hidden" name="doctor_name" id="bookingDoctorName" value="" />
-      <input type="hidden" name="doctor_specialty" id="bookingDoctorSpecialty" value="" />
-
-      <div class="form-group">
-        <label>Your Full Name</label>
-        <input type="text" name="patient_name" required placeholder="Enter your name" />
-      </div>
-      <div class="form-group">
-        <label>Phone / WhatsApp</label>
-        <input type="tel" name="patient_phone" required placeholder="03XX-XXXXXXX" />
-      </div>
-      <div class="form-group">
-        <label>Preferred Date</label>
-        <input type="date" name="preferred_date" required id="bookingDate" />
-      </div>
-      <div class="form-group">
-        <label>Preferred Time</label>
-        <select name="preferred_time" required>
-          <option value="">Select Time Slot</option>
-          <option>9:00 AM</option><option>10:00 AM</option><option>11:00 AM</option>
-          <option>12:00 PM</option><option>2:00 PM</option><option>3:00 PM</option>
-          <option>4:00 PM</option><option>5:00 PM</option><option>6:00 PM</option>
-          <option>7:00 PM</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Reason for Visit</label>
-        <textarea name="reason" rows="2" placeholder="Brief description of your concern..."></textarea>
-      </div>
-      <button type="submit" class="btn-primary" style="width:100%;padding:12px;" id="bookingSubmitBtn">
-        Confirm Appointment
-      </button>
-    </form>
+    <div class="footer-links">
+      <h4>Quick Links</h4>
+      <ul>
+        <li><a href="doctors.html">Find Doctors</a></li>
+        <li><a href="appointments.html">My Appointments</a></li>
+        <li><a href="register-doctor.html">List Your Practice</a></li>
+      </ul>
+    </div>
+    <div class="footer-links">
+      <h4>Popular</h4>
+      <ul>
+        <li><a href="doctors.html?specialty=gynecologist&amp;gender=female">Female gynecologists</a></li>
+        <li><a href="doctors.html?specialty=pediatrician">Pediatricians</a></li>
+        <li><a href="doctors.html?hospital=shifa">Doctors at Shifa</a></li>
+        <li><a href="doctors.html?hospital=pims">Doctors at PIMS</a></li>
+      </ul>
+    </div>
+    <div class="footer-links">
+      <h4>Contact</h4>
+      <ul>
+        <li>📍 Islamabad, Pakistan</li>
+        <li><a href="https://wa.me/923168818693" rel="noopener" target="_blank">📞 0316-8818693</a></li>
+        <li><a href="mailto:raees.malik89@gmail.com">✉️ raees.malik89@gmail.com</a></li>
+      </ul>
+    </div>
   </div>
-</div>
-
-<!-- LOGIN MODAL -->
-<div class="modal-overlay" id="loginModal">
-  <div class="modal">
-    <button class="modal-close" onclick="closeModal('loginModal')">✕</button>
-    <h2>Login</h2>
-    <form onsubmit="handleLogin(event)">
-      <div class="form-group">
-        <label>Phone / Email</label>
-        <input type="text" required placeholder="Enter phone or email" />
-      </div>
-      <div class="form-group">
-        <label>Password</label>
-        <input type="password" required placeholder="Enter password" />
-      </div>
-      <button type="submit" class="btn-primary" style="width:100%;padding:12px;">Login</button>
-    </form>
+  <div class="footer-bottom">
+    <p>© 2026 DocBook Islamabad. For emergencies call 1122 or go to the nearest emergency department.</p>
   </div>
-</div>
+</footer>
 
-<!-- REGISTER MODAL -->
-<div class="modal-overlay" id="registerModal">
-  <div class="modal">
-    <button class="modal-close" onclick="closeModal('registerModal')">✕</button>
-    <h2>Create Account</h2>
-    <form onsubmit="handleRegister(event)">
-      <div class="form-group">
-        <label>Full Name</label>
-        <input type="text" required placeholder="Your full name" />
-      </div>
-      <div class="form-group">
-        <label>Phone Number</label>
-        <input type="tel" required placeholder="03XX-XXXXXXX" />
-      </div>
-      <div class="form-group">
-        <label>Password</label>
-        <input type="password" required placeholder="Create a password" />
-      </div>
-      <button type="submit" class="btn-primary" style="width:100%;padding:12px;">Create Account</button>
-    </form>
-  </div>
-</div>
-
-<div class="toast" id="toast"></div>
-
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script type="module" src="js/doctors-page.js"></script>
 </body>
 </html>
