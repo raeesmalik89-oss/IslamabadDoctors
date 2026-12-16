@@ -1,5 +1,5 @@
-# Netlify security headers. (GitHub Pages cannot send headers — host the frontend on Netlify or Vercel.)
-# Replace https://islamabaddoctors.onrender.com in connect-src with your API origin, the same value as <meta name="docbook-api">.
+# Netlify security headers. seo/build.mjs rewrites the API origin in connect-src from the API_URL setting.
+# (GitHub Pages cannot send headers, which is why the site is hosted on Netlify.)
 
 /*
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
@@ -22,6 +22,11 @@
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   Cache-Control: no-store
   X-Robots-Tag: noindex
+
+/doctor/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+/islamabad/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
 
 /sw.js
   Cache-Control: no-cache
