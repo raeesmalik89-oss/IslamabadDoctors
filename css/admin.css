@@ -1,0 +1,32 @@
+/* Admin console */
+.appointments-page:has(#adminRoot), #adminRoot { max-width: 1100px; }
+.admin-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.admin-toolbar input { flex: 1 1 240px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; }
+.admin-toolbar select { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; }
+.admin-table-wrap { overflow-x: auto; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--white); }
+.admin-table th, .admin-table td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.admin-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.admin-pager { display: flex; justify-content: space-between; margin-top: 10px; }
+.admin-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin: 16px 0; }
+.admin-card h3 { margin: 0 0 12px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 16px; }
+.form-group textarea { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; }
+.checklist { list-style: none; padding: 0; margin: 0 0 12px; }
+.checklist li { padding: 3px 0; color: var(--text-muted); }
+.checklist li.done { color: inherit; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.warn { color: #b45309; font-weight: 600; }
+.practice-admin { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; margin: 12px 0; }
+.practice-admin.inactive { opacity: .65; }
+.practice-admin h4 { margin: 0 0 6px; }
+.clinic-edit { margin: 6px 0 12px; }
+.clinic-edit summary { cursor: pointer; color: var(--text-muted); }
+.clinic-edit form { margin-top: 10px; }
+.hours-editor { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.hours-editor h5 { margin: 0 0 8px; font-size: 14px; }
+.hours-row, .quick-fill { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.hours-row select, .hours-row input, .quick-fill input { padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; }
+.add-practice { border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 14px; margin-top: 12px; }
+.add-practice h4 { margin: 0 0 8px; }
+.practice-admin.just-added { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(14 165 233 / 20%); }

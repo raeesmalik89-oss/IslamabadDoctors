@@ -3,6 +3,7 @@
 // these accounts can see other people's medical information.
 
 import { authed, session } from './api.js';
+import { staffSignIn } from './staff-auth.js';
 import { parsePkPhone } from './phone.js';
 import { $, clear, formatDateTime, h, setupMobileMenu, toast, todayInIslamabad, watchConnectivity } from './dom.js';
 
@@ -16,49 +17,9 @@ const ACTIONS = {
   checked_in: [['completed', 'Complete']],
 };
 
-function loginForm() {
-  const error = h('p', { class: 'form-error', role: 'alert' });
-  const email = h('input', { type: 'email', autocomplete: 'username', required: true, maxlength: 200 });
-  const password = h('input', { type: 'password', autocomplete: 'current-password', required: true, maxlength: 128 });
-  const submit = h('button', { type: 'submit', class: 'btn-primary btn-block' }, 'Continue');
-  const form = h('form', {
-    class: 'auth-card',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      submit.disabled = true; error.textContent = '';
-      try {
-        const ch = await session.staffLogin(email.value.trim(), password.value);
-        password.value = '';
-        codeForm(ch);
-      } catch (err) {
-        error.textContent = err.message;
-        submit.disabled = false;
-      }
-    },
-  },
-  h('h2', {}, 'Clinic staff sign-in'),
-  h('label', { class: 'form-group' }, h('span', {}, 'Email'), email),
-  h('label', { class: 'form-group' }, h('span', {}, 'Password'), password),
-  error, submit);
-  clear(root, form);
-  email.focus();
-}
-
-function codeForm(ch) {
-  const error = h('p', { class: 'form-error', role: 'alert' });
-  const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, class: 'otp-input', required: true });
-  clear(root, h('form', {
-    class: 'auth-card',
-    onsubmit: async (e) => {
-      e.preventDefault();
-      try { await session.verifyOtp(ch.challengeId, code.value); desk(); } catch (err) { error.textContent = err.message; }
-    },
-  },
-  h('h2', {}, 'Enter SMS code'),
-  h('p', { class: 'muted' }, `Sent to ${ch.phoneHint}`),
-  h('label', { class: 'form-group' }, h('span', {}, '6-digit code'), code), error,
-  h('button', { type: 'submit', class: 'btn-primary btn-block' }, 'Sign in')));
-  code.focus();
+async function loginForm() {
+  await staffSignIn(root);
+  desk();
 }
 
 async function desk(date = todayInIslamabad()) {

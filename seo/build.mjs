@@ -39,7 +39,7 @@ const BUILD_DATE = new Date().toISOString().slice(0, 10);
 
 // Copied to dist as-is. server/, scraper, .git, node_modules etc. are never published.
 const PUBLISH = [
-  'index.html', 'doctors.html', 'appointments.html', 'staff.html', 'community.html', 'register-doctor.html',
+  'index.html', 'doctors.html', 'appointments.html', 'staff.html', 'admin.html', 'community.html', 'register-doctor.html',
   'style.css', 'sw.js', '_headers', 'css', 'js', 'noor-academy', 'googleca0518415b2fcbac.html',
 ];
 
@@ -566,7 +566,7 @@ async function writeSitemapAndRobots(paths) {
   await writeFile(join(DIST, 'sitemap.xml'),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
   await writeFile(join(DIST, 'robots.txt'),
-    `User-agent: *\nAllow: /\nDisallow: /staff.html\nDisallow: /appointments.html\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+    `User-agent: *\nAllow: /\nDisallow: /staff.html\nDisallow: /admin.html\nDisallow: /appointments.html\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 }
 
 async function main() {

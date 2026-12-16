@@ -140,6 +140,123 @@ manageRouter.post('/doctors/:id/unlist', superAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── Doctor onboarding (super_admin): list, inspect, edit ─────────────────
+const escapeLike = (v: string) => v.replace(/[\\%_]/g, (m) => `\\${m}`);
+
+manageRouter.get('/doctors', superAdmin, async (req, res) => {
+  const q = z.object({
+    q: z.string().trim().max(80).optional().transform((v) => (v ? v : undefined)),
+    status: z.enum(['all', 'listed', 'unlisted']).default('all'),
+    page: z.coerce.number().int().min(1).max(200).default(1),
+  }).parse(req.query);
+  const { rows } = await pool.query(
+    `SELECT d.id, d.full_name AS "fullName", d.gender, sp.slug AS specialty, sp.name AS "specialtyName",
+            d.pmdc_number AS "pmdcNumber", d.qualifications, d.experience_years AS "experienceYears",
+            d.verified_at IS NOT NULL AS verified, d.is_listed AS "isListed", d.legacy_source AS "legacySource",
+            (SELECT count(*) FROM practices p WHERE p.doctor_id = d.id AND p.is_active) AS "activePractices",
+            (SELECT count(*) FROM practice_hours ph JOIN practices p ON p.id = ph.practice_id
+              WHERE p.doctor_id = d.id AND p.is_active) AS "hourRanges",
+            count(*) OVER () AS total
+     FROM doctors d JOIN specialties sp ON sp.id = d.specialty_id
+     WHERE ($1::text IS NULL OR d.full_name ILIKE '%' || $2 || '%' OR d.pmdc_number ILIKE $2 || '%')
+       AND ($3 = 'all' OR ($3 = 'listed' AND d.is_listed) OR ($3 = 'unlisted' AND NOT d.is_listed))
+     ORDER BY d.is_listed, d.full_name
+     LIMIT 50 OFFSET $4`,
+    [q.q ?? null, q.q ? escapeLike(q.q) : null, q.status, (q.page - 1) * 50],
+  );
+  res.json({ total: rows[0]?.total ?? 0, page: q.page, doctors: rows.map(({ total: _t, ...r }) => r) });
+});
+
+manageRouter.get('/doctors/:id', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const { rows } = await pool.query(
+    `SELECT d.id, d.full_name AS "fullName", d.gender, sp.slug AS specialty, d.pmdc_number AS "pmdcNumber",
+            d.qualifications, d.experience_years AS "experienceYears", d.about, d.photo_url AS "photoUrl",
+            d.verified_at AS "verifiedAt", d.is_listed AS "isListed", d.legacy_source AS "legacySource",
+            d.user_id IS NOT NULL AS "hasLogin",
+            coalesce((SELECT json_agg(json_build_object(
+                'id', p.id, 'feePkr', p.fee_pkr, 'slotMinutes', p.slot_minutes, 'bookingHorizonDays', p.booking_horizon_days,
+                'autoConfirm', p.auto_confirm, 'isActive', p.is_active,
+                'clinic', json_build_object('id', c.id, 'name', c.name, 'sector', s.code, 'hospital', h.slug,
+                                            'address', c.address, 'phone', c.phone_e164, 'isActive', c.is_active),
+                'hours', coalesce((SELECT json_agg(json_build_object('weekday', ph.weekday,
+                            'start', to_char(ph.start_time, 'HH24:MI'), 'end', to_char(ph.end_time, 'HH24:MI'))
+                          ORDER BY ph.weekday, ph.start_time) FROM practice_hours ph WHERE ph.practice_id = p.id), '[]'::json)
+              ) ORDER BY p.created_at)
+             FROM practices p JOIN clinics c ON c.id = p.clinic_id JOIN sectors s ON s.id = c.sector_id
+             LEFT JOIN hospitals h ON h.id = c.hospital_id
+             WHERE p.doctor_id = d.id), '[]'::json) AS practices
+     FROM doctors d JOIN specialties sp ON sp.id = d.specialty_id WHERE d.id = $1`,
+    [id],
+  );
+  if (!rows[0]) throw notFound('Doctor');
+  res.json(rows[0]);
+});
+
+manageRouter.patch('/doctors/:id', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const b = doctorSchema.partial().extend({
+    pmdcNumber: z.string().trim().toUpperCase().regex(/^[0-9A-Z-]{3,20}$/, 'PMDC number: 3–20 letters, digits or dashes').nullable().optional(),
+    qualifications: z.string().trim().max(200).nullable().optional(),
+    about: z.string().trim().max(2000).nullable().optional(),
+    experienceYears: z.number().int().min(0).max(70).nullable().optional(),
+    photoUrl: httpsUrl.nullable().optional(),
+  }).parse(req.body);
+
+  // Column names come from this fixed map only; values are always parameters.
+  const cols: Record<string, string> = {
+    fullName: 'full_name', gender: 'gender', pmdcNumber: 'pmdc_number', qualifications: 'qualifications',
+    experienceYears: 'experience_years', about: 'about', photoUrl: 'photo_url',
+  };
+  const sets: string[] = [];
+  const vals: unknown[] = [id];
+  for (const [key, col] of Object.entries(cols)) {
+    if (key in b) { vals.push((b as Record<string, unknown>)[key] ?? null); sets.push(`${col} = $${vals.length}`); }
+  }
+  if (b.specialty) { vals.push(await idOf('specialties', 'slug', b.specialty)); sets.push(`specialty_id = $${vals.length}`); }
+  if (!sets.length) throw badRequest('NOTHING_TO_UPDATE', 'No fields to update');
+  // Removing the PMDC number also takes the doctor off the public site.
+  if ('pmdcNumber' in b && !b.pmdcNumber) sets.push('is_listed = false', 'verified_at = NULL');
+  try {
+    const r = await pool.query(`UPDATE doctors SET ${sets.join(', ')} WHERE id = $1`, vals);
+    if (!r.rowCount) throw notFound('Doctor');
+  } catch (err) {
+    if (pgErrorInfo(err).code === '23505') throw conflict('PMDC_EXISTS', 'Another doctor already has this PMDC number');
+    throw err;
+  }
+  await audit(req, 'doctor.update', 'doctor', id, { fields: Object.keys(b) });
+  invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
+  res.json({ ok: true });
+});
+
+manageRouter.patch('/clinics/:id', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const b = clinicSchema.partial().extend({
+    hospital: z.string().max(60).nullable().optional(),
+    phone: pkPhone.nullable().optional(),
+    isActive: z.boolean().optional(),
+  }).parse(req.body);
+  const sets: string[] = [];
+  const vals: unknown[] = [id];
+  const push = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+  if (b.name !== undefined) push('name', b.name);
+  if (b.address !== undefined) push('address', b.address);
+  if (b.sector !== undefined) push('sector_id', await idOf('sectors', 'code', b.sector));
+  if (b.hospital !== undefined) push('hospital_id', b.hospital ? await idOf('hospitals', 'slug', b.hospital) : null);
+  if (b.phone !== undefined) push('phone_e164', b.phone);
+  if (b.lat !== undefined) push('lat', b.lat);
+  if (b.lng !== undefined) push('lng', b.lng);
+  if (b.isActive !== undefined) push('is_active', b.isActive);
+  if (!sets.length) throw badRequest('NOTHING_TO_UPDATE', 'No fields to update');
+  const r = await pool.query(`UPDATE clinics SET ${sets.join(', ')} WHERE id = $1`, vals);
+  if (!r.rowCount) throw notFound('Clinic');
+  await audit(req, 'clinic.update', 'clinic', id, { fields: Object.keys(b) });
+  invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
+  res.json({ ok: true });
+});
+
 // ── Staff accounts (super_admin) ──────────────────────────────────────────
 const staffSchema = z.object({
   role: z.enum(['doctor', 'clinic_admin', 'super_admin']),
