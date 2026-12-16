@@ -30,3 +30,6 @@
 .add-practice { border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 14px; margin-top: 12px; }
 .add-practice h4 { margin: 0 0 8px; }
 .practice-admin.just-added { border-color: var(--primary); box-shadow: 0 0 0 3px rgb(14 165 233 / 20%); }
+.status-badge.status-directory { background: #fef3c7; color: #92400e; }
+.claim-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.claim-row p { margin: 4px 0; }

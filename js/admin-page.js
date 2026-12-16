@@ -14,7 +14,7 @@ const root = $('#adminRoot');
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Pakistan week starts Monday
 let ref = { sectors: [], hospitals: [], specialties: [] };
-let listState = { q: '', status: 'unlisted', page: 1 };
+let listState = { q: '', status: 'all', page: 1 };
 
 // ───────────────────────────────────────────── small form helpers ──
 const field = (label, input, hint) => h('label', { class: 'form-group' }, h('span', {}, label), input, hint ? h('small', { class: 'field-hint' }, hint) : null);
@@ -46,7 +46,7 @@ async function save(btn, fn, okMsg) {
 async function showList() {
   const user = session.user();
   const q = input({ type: 'search', placeholder: 'Name or PMDC number', value: listState.q });
-  const status = select([['unlisted', 'Not listed yet'], ['listed', 'Listed (public)'], ['all', 'All doctors']], listState.status);
+  const status = select([['all', 'All doctors'], ['listed', 'Bookable (verified)'], ['directory', 'Directory only'], ['hidden', 'Hidden'], ['unlisted', 'Not bookable']], listState.status);
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   clear(root,
     h('div', { class: 'account-bar' }, h('span', {}, `${user.fullName} · platform admin`),
@@ -54,6 +54,9 @@ async function showList() {
     h('form', { class: 'admin-toolbar', onsubmit: (e) => { e.preventDefault(); listState = { q: q.value.trim(), status: status.value, page: 1 }; showList(); } },
       q, status, h('button', { type: 'submit', class: 'btn-outline' }, 'Search'),
       h('button', { type: 'button', class: 'btn-primary', onclick: () => showNewDoctor() }, '+ New doctor')),
+    h('div', { class: 'admin-actions' },
+      h('button', { type: 'button', class: 'btn-outline', onclick: showClaims }, 'Claims inbox'),
+      bulkAddButton()),
     body);
   status.addEventListener('change', () => { listState = { q: q.value.trim(), status: status.value, page: 1 }; showList(); });
 
@@ -67,14 +70,16 @@ async function showList() {
         h('thead', {}, h('tr', {}, ['Doctor', 'Specialty', 'PMDC no.', 'Clinics / hours', 'Status', ''].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, res.doctors.map((d) => {
           const bookable = d.isListed && d.activePractices > 0 && d.hourRanges > 0;
+          const label = bookable ? ['status-confirmed', 'Live & bookable'] : d.isListed ? ['status-pending', 'Listed, no slots']
+            : d.inDirectory ? ['status-directory', 'Directory only'] : d.directoryOptOut ? ['status-cancelled', 'Removed on request'] : ['', 'Hidden'];
           return h('tr', {},
             h('td', {}, d.fullName, d.legacySource ? h('small', { class: 'muted' }, ` · imported from ${d.legacySource}`) : null),
             h('td', {}, d.specialtyName),
             h('td', {}, d.pmdcNumber || h('span', { class: 'warn' }, 'missing')),
             h('td', {}, `${d.activePractices} clinic${d.activePractices === 1 ? '' : 's'} · `,
               d.hourRanges ? `${d.hourRanges} time range${d.hourRanges === 1 ? '' : 's'}` : h('span', { class: 'warn' }, 'no hours')),
-            h('td', {}, h('span', { class: `status-badge ${bookable ? 'status-confirmed' : d.isListed ? 'status-pending' : ''}` },
-              bookable ? 'Live & bookable' : d.isListed ? 'Listed, no slots' : 'Not listed')),
+            h('td', {}, h('span', { class: `status-badge ${label[0]}` }, label[1]),
+              d.pendingClaims ? h('span', { class: 'warn' }, ` · ${d.pendingClaims} claim${d.pendingClaims > 1 ? 's' : ''}`) : null),
             h('td', {}, h('button', { type: 'button', class: 'btn-outline', onclick: () => showDoctor(d.id) }, 'Open')));
         })))),
       h('div', { class: 'admin-pager' },
@@ -171,6 +176,8 @@ async function showDoctor(id, { focusNewest = false } = {}) {
             ` I checked PMDC number ${d.pmdcNumber || '(missing)'} on the PMDC register and it matches this doctor's name and qualifications.`),
           verifyBtn,
           !activeWithHours.length ? h('p', { class: 'warn' }, 'You can list now, but patients will see "no free slots" until a clinic has weekly hours.') : null)),
+    d.isListed ? null : directoryCard(d),
+    d.claims.length ? claimsCard(d.claims, () => showDoctor(d.id)) : null,
     profileForm(d, () => showDoctor(d.id)),
     h('section', { class: 'admin-card' },
       h('h3', {}, 'Clinics & hours'),
@@ -323,6 +330,83 @@ function addPracticeForm(d) {
   };
   clear(box, h('button', { type: 'button', class: 'btn-outline', onclick: startForm }, '+ Attach to a clinic'));
   return box;
+}
+
+// ───────────────────────────────────── directory profiles & claims ──
+function bulkAddButton() {
+  const btn = h('button', { type: 'button', class: 'btn-outline' }, 'Show all hidden doctors in directory');
+  btn.addEventListener('click', async () => {
+    if (!confirm('Show every hidden doctor who has a clinic as a directory profile (call clinic, no online booking)? Doctors who asked to be removed are skipped.')) return;
+    btn.disabled = true;
+    try {
+      const r = await authed.post('/v1/manage/directory/bulk-add', {});
+      toast(`${r.added} doctor${r.added === 1 ? '' : 's'} added to the directory. Public pages refresh in about 2 minutes.`, 'success');
+      showList();
+    } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
+  });
+  return btn;
+}
+
+function directoryCard(d) {
+  const toggle = h('button', { type: 'button', class: d.inDirectory ? 'btn-outline btn-danger' : 'btn-outline' },
+    d.inDirectory ? 'Hide from directory' : 'Show in directory');
+  const reAdd = h('input', { type: 'checkbox' });
+  toggle.addEventListener('click', async () => {
+    const body = { show: !d.inDirectory, clearOptOut: reAdd.checked };
+    if (await save(toggle, () => authed.post(`/v1/manage/doctors/${d.id}/directory`, body),
+      body.show ? 'Shown in directory (not bookable)' : 'Hidden from directory')) showDoctor(d.id);
+  });
+  return h('section', { class: 'admin-card' },
+    h('h3', {}, 'Directory profile'),
+    h('p', { class: 'muted' }, d.inDirectory
+      ? 'Visible to patients with clinic phone and a "Claim this profile" link. No online booking until verified & listed.'
+      : 'Hidden from patients.'),
+    d.directoryOptOut ? h('p', { class: 'warn' }, 'This doctor asked to be removed. Only show them again if they asked you to.') : null,
+    d.directoryOptOut && !d.inDirectory ? h('label', { class: 'checkbox-label' }, reAdd, ' The doctor asked to be shown again') : null,
+    toggle);
+}
+
+const KIND_LABEL = { claim: 'Claim & turn on booking', correct: 'Correct details', remove: 'Remove profile' };
+const RELATION_LABEL = { doctor: 'the doctor', clinic_staff: 'clinic staff', other: 'other' };
+
+function claimRow(c, onDone, withDoctor) {
+  const done = h('button', { type: 'button', class: c.kind === 'remove' ? 'btn-outline btn-danger' : 'btn-outline' },
+    c.kind === 'remove' ? 'Confirmed: remove profile' : 'Mark done');
+  const reject = h('button', { type: 'button', class: 'btn-link' }, 'Reject');
+  const resolve = (status, btn) => async () => {
+    if (status === 'done' && c.kind === 'remove' && !confirm('Remove this profile from the public site permanently?')) return;
+    if (await save(btn, () => authed.post(`/v1/manage/claims/${c.id}/resolve`, { status }), status === 'done' ? 'Claim resolved' : 'Claim rejected')) onDone();
+  };
+  done.addEventListener('click', resolve('done', done));
+  reject.addEventListener('click', resolve('rejected', reject));
+  const phone = parsePkPhone(c.phone);
+  return h('div', { class: 'claim-row' },
+    h('div', {},
+      h('strong', {}, KIND_LABEL[c.kind]), withDoctor ? h('span', {}, ' · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); showDoctor(c.doctorId); } }, c.doctorName)) : null,
+      h('p', {}, `${c.requester} (${RELATION_LABEL[c.relation]}) · `, h('a', { href: `tel:${c.phone}` }, phone?.display ?? c.phone),
+        c.pmdcNumber ? ` · PMDC ${c.pmdcNumber}` : ''),
+      c.message ? h('p', { class: 'muted' }, c.message) : null,
+      h('small', { class: 'muted' }, new Date(c.createdAt).toLocaleString('en-PK'), c.status !== 'pending' ? ` · ${c.status}` : '')),
+    c.status === 'pending' ? h('div', { class: 'admin-actions' }, done, reject) : null);
+}
+
+function claimsCard(claims, onDone) {
+  return h('section', { class: 'admin-card' },
+    h('h3', {}, 'Claims & requests'),
+    h('p', { class: 'muted small' }, 'Call the person back on the number given and confirm who they are before changing anything.'),
+    claims.map((c) => claimRow(c, onDone, false)));
+}
+
+async function showClaims() {
+  clear(root, h('button', { type: 'button', class: 'btn-link', onclick: showList }, '← All doctors'), h('h2', {}, 'Claims inbox'), h('p', { class: 'muted' }, 'Loading…'));
+  try {
+    const { claims } = await authed.get('/v1/manage/claims?status=pending');
+    root.lastChild.replaceWith(claims.length
+      ? h('section', { class: 'admin-card' },
+        h('p', { class: 'muted small' }, 'Call the person back on the number given and confirm who they are before changing anything. For a claim: verify the PMDC number, set hours, then Verify & list.'),
+        claims.map((c) => claimRow(c, showClaims, true)))
+      : h('p', { class: 'muted' }, 'No pending claims.'));
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 // ─────────────────────────────────────────────────────────── start ──

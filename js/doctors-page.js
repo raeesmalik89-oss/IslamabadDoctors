@@ -4,6 +4,7 @@
 
 import { api, getReference, session } from './api.js';
 import { openBooking } from './booking.js';
+import { parsePkPhone } from './phone.js';
 import {
   $, avatar, clear, debounce, formatFee, h, registerServiceWorker, setupMobileMenu, toast, watchConnectivity,
 } from './dom.js';
@@ -64,9 +65,20 @@ function doctorCard(d) {
         h('span', {}, `📍 ${first.sector}${first.hospital ? ` · ${first.hospital}` : ''}`),
         h('span', {}, `🏥 ${first.clinic}`),
         more > 0 ? h('span', { class: 'muted' }, `+${more} more clinic${more > 1 ? 's' : ''}`) : null)),
-    h('div', { class: 'list-actions' },
-      h('div', { class: 'list-fee' }, d.minFeePkr > 0 ? `From ${formatFee(d.minFeePkr)}` : 'Fee on request'),
-      h('button', { type: 'button', class: 'btn-primary', onclick: () => openBooking(d.id) }, 'Book appointment')));
+    d.bookable
+      ? h('div', { class: 'list-actions' },
+        h('div', { class: 'list-fee' }, d.minFeePkr > 0 ? `From ${formatFee(d.minFeePkr)}` : 'Fee on request'),
+        h('button', { type: 'button', class: 'btn-primary', onclick: () => openBooking(d.id) }, 'Book appointment'))
+      : directoryActions(d));
+}
+
+/** Directory-only profile: public information, no online booking. */
+function directoryActions(d) {
+  const phone = d.practices.find((p) => p.phone)?.phone;
+  return h('div', { class: 'list-actions' },
+    h('span', { class: 'directory-badge', title: 'Listed from public information. Online booking is not available yet.' }, 'Not on online booking yet'),
+    phone ? h('a', { class: 'btn-outline', href: `tel:${phone}` }, `📞 Call ${parsePkPhone(phone)?.display ?? phone}`) : null,
+    h('a', { class: 'btn-link small', href: `claim.html?doctor=${encodeURIComponent(d.id)}` }, 'Is this you? Claim or correct'));
 }
 
 function skeleton(n = 4) {

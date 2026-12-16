@@ -43,7 +43,8 @@ $('#heroForm')?.addEventListener('submit', (e) => {
 
   try {
     const res = await api.get('/v1/doctors?openToday=true&pageSize=6');
-    const list = res.doctors.length ? res.doctors : (await api.get('/v1/doctors?pageSize=6')).doctors;
+    const list = res.doctors.length ? res.doctors : (await api.get('/v1/doctors?pageSize=6&bookable=true')).doctors;
+    if (!list.length) { clear($('#featuredDoctors'), h('p', { class: 'muted' }, 'Online booking opens as doctors join. Meanwhile, browse doctors by area and call their clinics.'), h('a', { class: 'btn-primary', href: 'islamabad/' }, 'Browse doctors by area')); return; }
     clear($('#featuredDoctors'), list.map((d) => h('article', { class: 'doctor-card' },
       h('div', { class: 'doctor-card-top' }, avatar(d.name, d.photoUrl, 64),
         h('div', { class: 'doctor-info' }, h('h3', {}, d.name), h('div', { class: 'doctor-specialty' }, d.specialty),
