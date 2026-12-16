@@ -69,6 +69,24 @@ TEST_DATABASE_URL=postgres://user:pass@localhost:5432/docbook_test npm test
 | PATCH | `/v1/appointments/:id/status` | scoped by role |
 | * | `/v1/manage/...` clinics, doctors (+ PMDC verify), staff users, practices, hours, closures, audit | super_admin / clinic_admin |
 
+## Admin console and onboarding doctors
+
+`admin.html` (super_admin only, password + SMS code) is where doctors go live:
+edit the profile and PMDC number, attach clinics (fee, slot length), set weekly hours,
+tick that the PMDC number was checked on the PMDC register, then **Verify & list**.
+Public SEO pages refresh about two minutes later.
+
+```bash
+# create your own admin account (password typed hidden)
+read -s -p "Admin password: " PW; echo
+ADMIN_NAME="Your Name" ADMIN_EMAIL=you@example.com ADMIN_PHONE=03xxxxxxxxx ADMIN_PASSWORD="$PW" \
+  DATABASE_URL="$(cat ~/.docbook-db)" DATABASE_SSL=true npm run create-admin
+
+# remove demo data: dry run first, then apply
+DATABASE_URL="$(cat ~/.docbook-db)" DATABASE_SSL=true npm run remove-demo
+DATABASE_URL="$(cat ~/.docbook-db)" DATABASE_SSL=true npm run remove-demo -- --yes
+```
+
 ## SEO pages (built on every Netlify deploy)
 
 `seo/build.mjs` reads the public API and writes plain HTML pages that Google can index:
