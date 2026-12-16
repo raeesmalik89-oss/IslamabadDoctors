@@ -1,0 +1,33 @@
+/* Pre-built SEO pages (/doctor/…, /islamabad/…). */
+.breadcrumbs { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0 0 10px; font-size: 14px; opacity: .9; }
+.breadcrumbs li + li::before { content: "›"; margin-right: 6px; opacity: .7; }
+.breadcrumbs a { color: inherit; }
+.seo-main { padding: 24px 16px 48px; max-width: 980px; }
+.seo-section { margin: 28px 0; }
+.seo-section h2 { font-size: 22px; margin-bottom: 12px; }
+.seo-card .list-info h2, .seo-card .list-info h3 { font-size: 18px; margin: 0; }
+.seo-card .list-info a { color: inherit; text-decoration: none; }
+.seo-card .list-info a:hover { text-decoration: underline; }
+.seo-card .list-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.seo-avatar { width: 64px; height: 64px; font-size: 24px; background: hsl(200 55% 42%); }
+.avatar-lg { width: 96px; height: 96px; font-size: 36px; }
+.profile-top { display: flex; gap: 20px; align-items: flex-start; margin-top: 8px; }
+.profile-top p { margin: 4px 0; }
+.profile-top .btn-primary { margin-top: 10px; }
+.practice-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; background: var(--white); }
+.practice-card h3 { margin: 0 0 6px; font-size: 18px; }
+.practice-card p { margin: 4px 0; }
+.practice-card .btn-primary { margin-top: 10px; }
+.hours { border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+.hours th { text-align: left; font-weight: 600; padding: 3px 16px 3px 0; }
+.hours td { padding: 3px 0; font-variant-numeric: tabular-nums; }
+.prose { max-width: 70ch; line-height: 1.6; }
+.link-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 20px; }
+.link-grid a { color: var(--primary); }
+.faq { border-bottom: 1px solid var(--border); padding: 12px 0; }
+.faq summary { cursor: pointer; font-weight: 600; }
+.faq p { margin: 8px 0 0; max-width: 70ch; }
+@media (max-width: 640px) {
+  .profile-top { flex-direction: column; }
+  .seo-card .list-actions { align-items: flex-start; }
+}

@@ -69,6 +69,23 @@ TEST_DATABASE_URL=postgres://user:pass@localhost:5432/docbook_test npm test
 | PATCH | `/v1/appointments/:id/status` | scoped by role |
 | * | `/v1/manage/...` clinics, doctors (+ PMDC verify), staff users, practices, hours, closures, audit | super_admin / clinic_admin |
 
+## SEO pages (built on every Netlify deploy)
+
+`seo/build.mjs` reads the public API and writes plain HTML pages that Google can index:
+a profile per verified doctor (`/doctor/…/`), specialty and specialty + sector listings
+(`/islamabad/gynecologist/f-8/`), hospital pages (`/islamabad/hospital/shifa/`), a directory
+(`/islamabad/`), `sitemap.xml` and `robots.txt`, with schema.org structured data.
+Pages exist only where at least one bookable doctor exists.
+
+```bash
+API_URL=http://localhost:8080 SITE_URL=http://localhost:8000 node seo/build.mjs   # output in dist/
+cd dist && python3 -m http.server 8000
+```
+
+Netlify runs it via `netlify.toml`. Pages refresh on every push, daily via
+`.github/workflows/rebuild-seo.yml` (needs the `NETLIFY_BUILD_HOOK` secret), and about two
+minutes after a doctor or clinic changes if the API has `SITE_BUILD_HOOK_URL` set.
+
 ## Data import (legacy)
 
 `scraper.py` and the scheduled workflow still produce `doctors.json`, but the live site no longer reads it. `npm run import:legacy` loads it into PostgreSQL as **unlisted** profiles, which go live only after PMDC verification and clinic hours are set.

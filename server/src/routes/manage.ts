@@ -6,6 +6,7 @@ import { pool, pgErrorInfo, withTransaction } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { audit } from '../lib/audit.js';
 import { invalidatePublicCache, noStore } from '../lib/cache.js';
+import { scheduleSiteRebuild } from '../lib/rebuild.js';
 import { parsePkMobile, parsePkPhone } from '../lib/phone.js';
 
 /**
@@ -70,6 +71,7 @@ manageRouter.post('/clinics', superAdmin, async (req, res) => {
   );
   await audit(req, 'clinic.create', 'clinic', rows[0].id);
   invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
   res.status(201).json({ id: rows[0].id });
 });
 
@@ -125,6 +127,7 @@ manageRouter.post('/doctors/:id/verify', superAdmin, async (req, res) => {
   if (!rowCount) throw badRequest('PMDC_REQUIRED', 'Doctor not found or has no PMDC number on file');
   await audit(req, 'doctor.verify', 'doctor', id, { listed });
   invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
   res.json({ ok: true });
 });
 
@@ -133,6 +136,7 @@ manageRouter.post('/doctors/:id/unlist', superAdmin, async (req, res) => {
   await pool.query(`UPDATE doctors SET is_listed = false WHERE id = $1`, [id]);
   await audit(req, 'doctor.unlist', 'doctor', id);
   invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
   res.json({ ok: true });
 });
 
@@ -222,6 +226,7 @@ manageRouter.post('/clinics/:clinicId/practices', clinicStaff, async (req, res) 
     );
     await audit(req, 'practice.create', 'practice', rows[0].id, { clinicId });
     invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
     res.status(201).json({ id: rows[0].id });
   } catch (err) {
     const { code } = pgErrorInfo(err);
@@ -244,6 +249,7 @@ manageRouter.patch('/practices/:id', clinicStaff, async (req, res) => {
   );
   await audit(req, 'practice.update', 'practice', id, b);
   invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
   res.json({ ok: true });
 });
 
@@ -273,6 +279,7 @@ manageRouter.put('/practices/:id/hours', clinicStaff, async (req, res) => {
     throw err;
   }
   invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
   res.json({ ok: true });
 });
 

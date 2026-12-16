@@ -1,0 +1,16 @@
+# Netlify: build the SEO pages from the live API, then publish dist/.
+# If the API is unreachable the build fails and Netlify keeps the previous version live.
+[build]
+  command = "node seo/build.mjs"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Public API address (not a secret). SITE_URL comes from Netlify's own URL variable.
+  API_URL = "https://islamabaddoctors.onrender.com"
+
+# Old ?specialty= style links keep working; these are just friendlier entry points.
+[[redirects]]
+  from = "/doctors"
+  to = "/doctors.html"
+  status = 301

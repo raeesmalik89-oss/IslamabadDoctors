@@ -186,6 +186,6 @@ function renderSuccess(appt) {
     h('p', { class: 'muted' }, confirmed
       ? "We'll text you a reminder the day before and 2 hours before."
       : "The clinic will confirm by SMS. Your slot is held for you meanwhile."),
-    h('a', { class: 'btn-outline', href: 'appointments.html' }, 'My appointments'),
+    h('a', { class: 'btn-outline', href: new URL('../appointments.html', import.meta.url).href }, 'My appointments'),
     h('button', { type: 'button', class: 'btn-primary', onclick: () => dialog.close() }, 'Done')));
 }

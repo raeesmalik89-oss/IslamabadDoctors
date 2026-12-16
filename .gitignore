@@ -22,3 +22,6 @@ server/dist/
 server/.env
 .env.*
 !.env.example
+
+# SEO build output
+dist/
