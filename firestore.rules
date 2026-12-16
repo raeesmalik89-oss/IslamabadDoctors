@@ -1,0 +1,16 @@
+// EMERGENCY LOCKDOWN — deploy today, before anything else:
+//   firebase deploy --only firestore:rules
+//
+// The old client code wrote to /doctors from any visitor's browser (dbSeedDoctors)
+// and the admin panel treated *any* signed-in Firebase user as an admin. With
+// Email/Password sign-up enabled, anyone could create an account using the public
+// apiKey and read/edit/delete every booking and doctor. The new system does not use
+// Firestore, so nothing needs access.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

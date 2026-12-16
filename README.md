@@ -1,145 +1,94 @@
-# 🏥 DocBook Islamabad — Real-Time Doctor Booking Platform
+# 🏥 DocBook Islamabad — Doctor Booking for Islamabad
 
-> Find & book verified doctors across Islamabad — live data, instant appointments, zero waiting.
+> Find PMDC-verified doctors by specialty, sector and hospital, then book a real time slot with SMS reminders.
 
-**Live Site:** [raeesmalik89-oss.github.io/IslamabadDoctors](https://raeesmalik89-oss.github.io/IslamabadDoctors/)
+See **[AUDIT.md](AUDIT.md)** for the security and reliability audit and the design rationale.
 
----
-
-## 📌 Overview
-
-DocBook Islamabad is a full-stack healthcare discovery and appointment booking platform serving patients across Islamabad, Pakistan. The platform aggregates real-time doctor data from multiple healthcare sources, displays searchable doctor profiles, and allows patients to book appointments — all without a traditional backend server.
-
----
-
-## ✨ Features
-
-- 🔍 **Smart Search** — Filter doctors by specialty, area, gender, availability, and fee range
-- 📅 **Appointment Booking** — Patients submit booking requests; clinic receives instant email notification
-- 🏥 **Doctor Registration** — Clinics and doctors can list their practice via a self-service form
-- 🔄 **Real-Time Data** — Doctor profiles auto-update every 6 hours via GitHub Actions
-- 📊 **Live Stats** — Doctor count and last-updated timestamp shown on the homepage
-- 📱 **Responsive Design** — Fully mobile-friendly across all screen sizes
-
----
-
-## 🏗️ Architecture
+## Architecture
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                  GitHub Actions (Cron)               │
-│           Runs scraper.py every 6 hours              │
-└──────────────────────┬──────────────────────────────┘
-                       │ commits doctors.json
-                       ▼
-┌─────────────────────────────────────────────────────┐
-│              GitHub Repository                       │
-│   index.html │ doctors.html │ app.js │ doctors.json  │
-└──────────────────────┬──────────────────────────────┘
-                       │ served via
-                       ▼
-┌─────────────────────────────────────────────────────┐
-│              GitHub Pages (Static Hosting)           │
-│        raeesmalik89-oss.github.io/IslamabadDoctors   │
-└──────────────────────┬──────────────────────────────┘
-                       │ fetches doctors.json at runtime
-                       ▼
-┌─────────────────────────────────────────────────────┐
-│              Patient's Browser                       │
-│   app.js loads live data → renders doctor cards      │
-└─────────────────────────────────────────────────────┘
+Browser (index / doctors / appointments / staff .html + js/*.js + sw.js)
+   │  HTTPS, JSON, Bearer access token (memory) + httpOnly refresh cookie
+   ▼
+DocBook API  (server/: Node 20+, TypeScript, Express 5)
+   │  auth (phone OTP, staff password + SMS 2FA), RBAC, booking, outbox SMS worker
+   ▼
+PostgreSQL 14+  (exclusion constraint = no double-booking, encrypted visit reasons, audit log)
 ```
 
----
+## Quick start (local)
 
-## 🕷️ Data Sources
-
-The scraper (`scraper.py`) aggregates doctor data from:
-
-| Source | Method | Status |
-|--------|--------|--------|
-| [Marham.pk](https://www.marham.pk) | Playwright + `__NEXT_DATA__` JSON extraction | ✅ Active |
-| [Oladoc.com](https://oladoc.com) | Playwright + `__NEXT_DATA__` JSON extraction | ✅ Active |
-| [InstaCare.pk](https://instacare.pk) | Playwright headless browser | ✅ Active |
-| Shifa International Hospital | Playwright headless browser | ✅ Active |
-| Kulsum International Hospital | HTTP requests + BeautifulSoup | ✅ Active |
-| AIH (Advanced International Hospital) | Playwright headless browser | ✅ Active |
-| Hardcoded Verified Doctors | 30 manually verified Islamabad doctors | ✅ Always present |
-
----
-
-## ⚙️ Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Frontend | Vanilla HTML5, CSS3, JavaScript (ES6+) |
-| Hosting | GitHub Pages |
-| Data Pipeline | Python 3.11, Playwright, BeautifulSoup4, lxml |
-| Automation | GitHub Actions (cron schedule — every 6 hours) |
-| Form Handling | Formspree REST API |
-| Version Control | Git / GitHub |
-
----
-
-## 🚀 Local Setup
-
-### Prerequisites
 ```bash
-python3 --version   # 3.9+
+cd server
+cp .env.example .env            # fill DATABASE_URL and the three secrets (openssl rand -base64 48)
+npm ci
+npm run migrate
+npm run seed:demo               # demo clinic in F-8, a doctor, staff logins (prints password)
+npm run import:legacy           # imports ../doctors.json as UNLISTED doctors
+npm run dev                     # API on :8080 (SMS codes are printed to the console)
+
+# in another terminal, from the repo root
+python3 -m http.server 8000     # open http://localhost:8000
 ```
 
-### Install dependencies
+Tests (need a throwaway Postgres database; it is wiped):
+
 ```bash
-pip install -r requirements.txt
-playwright install chromium --with-deps
+TEST_DATABASE_URL=postgres://user:pass@localhost:5432/docbook_test npm test
 ```
 
-### Run the scraper
+## Project structure
+
+```
+├── index.html, doctors.html          Patient pages (no inline JS → strict CSP)
+├── appointments.html                 Patient: my appointments
+├── staff.html                        Clinic desk for doctors and receptionists
+├── js/                               ES modules: api client, safe DOM, booking, phone parser
+├── css/app.css                       New components (on top of style.css)
+├── sw.js                             Offline/low-bandwidth caching (public data only)
+├── _headers, vercel.json             Security headers (CSP, HSTS…)
+├── firestore.rules                   Deny-all lockdown for the retired Firebase project
+└── server/
+    ├── migrations/                   SQL schema + Islamabad reference data
+    ├── src/                          API (auth, routes, services, outbox worker, SMS)
+    ├── scripts/                      migrate, seed-demo, import-legacy
+    └── test/                         Phone unit tests + real-Postgres integration tests
+```
+
+## Main API endpoints
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/v1/reference` | public: sectors, hospitals, specialties |
+| GET | `/v1/doctors?q&specialty&sector&hospital&gender&maxFee&openToday&sort&page` | public |
+| GET | `/v1/doctors/:id` | public |
+| GET | `/v1/practices/:id/availability?days=14`, `/v1/practices/:id/slots?date=YYYY-MM-DD` | public, never cached |
+| POST | `/auth/otp/request`, `/auth/otp/verify`, `/auth/staff/login`, `/auth/refresh`, `/auth/logout` | — |
+| POST | `/v1/appointments` (header `Idempotency-Key`) | patient |
+| GET | `/v1/appointments/mine`, `/v1/appointments/staff?date=` | patient / staff |
+| PATCH | `/v1/appointments/:id/status` | scoped by role |
+| * | `/v1/manage/...` clinics, doctors (+ PMDC verify), staff users, practices, hours, closures, audit | super_admin / clinic_admin |
+
+## SEO pages (built on every Netlify deploy)
+
+`seo/build.mjs` reads the public API and writes plain HTML pages that Google can index:
+a profile per verified doctor (`/doctor/…/`), specialty and specialty + sector listings
+(`/islamabad/gynecologist/f-8/`), hospital pages (`/islamabad/hospital/shifa/`), a directory
+(`/islamabad/`), `sitemap.xml` and `robots.txt`, with schema.org structured data.
+Pages exist only where at least one bookable doctor exists.
+
 ```bash
-python scraper.py
-```
-This generates `doctors.json` with live doctor data.
-
-### View the site locally
-Simply open `index.html` in your browser. The site will load `doctors.json` automatically.
-
----
-
-## 🔄 GitHub Actions — Auto-Update
-
-The workflow at `.github/workflows/scrape.yml` runs automatically:
-
-- **Every 6 hours** (cron: `0 */6 * * *`)
-- **On manual trigger** via GitHub Actions UI → "Run workflow"
-
-On each run it:
-1. Checks out the repository
-2. Installs Python dependencies + Playwright Chromium
-3. Runs `scraper.py` → generates fresh `doctors.json`
-4. Commits and pushes the updated file back to the repo
-5. GitHub Pages serves the new data within minutes
-
----
-
-## 📁 Project Structure
-
-```
-IslamabadDoctors/
-├── index.html              # Homepage
-├── doctors.html            # Doctor search & listing page
-├── register-doctor.html    # Doctor/clinic registration form
-├── app.js                  # Main JavaScript (data loading, filters, booking)
-├── data.js                 # Static fallback doctor data
-├── style.css               # Global styles
-├── doctors.json            # Live doctor data (auto-updated by scraper)
-├── scraper.py              # Python web scraper
-├── requirements.txt        # Python dependencies
-└── .github/
-    └── workflows/
-        └── scrape.yml      # GitHub Actions automation workflow
+API_URL=http://localhost:8080 SITE_URL=http://localhost:8000 node seo/build.mjs   # output in dist/
+cd dist && python3 -m http.server 8000
 ```
 
----
+Netlify runs it via `netlify.toml`. Pages refresh on every push, daily via
+`.github/workflows/rebuild-seo.yml` (needs the `NETLIFY_BUILD_HOOK` secret), and about two
+minutes after a doctor or clinic changes if the API has `SITE_BUILD_HOOK_URL` set.
+
+## Data import (legacy)
+
+`scraper.py` and the scheduled workflow still produce `doctors.json`, but the live site no longer reads it. `npm run import:legacy` loads it into PostgreSQL as **unlisted** profiles, which go live only after PMDC verification and clinic hours are set.
 
 ## 💼 Business Model
 
@@ -148,7 +97,7 @@ IslamabadDoctors/
 | Free Basic | PKR 0 / month | Profile listed, searchable, booking requests |
 | Featured | PKR 2,000 / month | Top of search results, featured badge, homepage placement |
 
-Doctors and clinics register via the [List Your Practice](https://raeesmalik89-oss.github.io/IslamabadDoctors/register-doctor.html) page. Registration requests are reviewed manually before publishing.
+Doctors and clinics register via the [List Your Practice](https://raeesmalik89-oss.github.io/IslamabadDoctors/register-doctor.html) page. Registration requests are reviewed manually, and PMDC numbers verified, before publishing.
 
 ---
 
