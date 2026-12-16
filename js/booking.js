@@ -47,12 +47,27 @@ export async function openBooking(doctorId) {
     clear(body, h('p', { class: 'form-error' }, err.code === 'NOT_FOUND' ? 'This doctor is not taking online bookings.' : err.message));
     return;
   }
+  if (doctor.bookable === false) {
+    renderDirectoryInfo(doctor);
+    return;
+  }
   if (!doctor.practices.length) {
     clear(body, h('p', {}, 'This doctor has no clinic schedule online yet.'));
     return;
   }
   const state = { doctor, practice: doctor.practices[0], date: null, slot: null };
   renderWhen(state);
+}
+
+function renderDirectoryInfo(d) {
+  clear(body, doctorHeader(d, null),
+    h('p', {}, 'Online booking is not available for this doctor yet. Please call the clinic to book.'),
+    d.practices.map((p) => h('div', { class: 'directory-clinic' },
+      h('strong', {}, p.clinic.name), h('span', { class: 'muted' }, ` · ${p.clinic.sector}`), h('br'),
+      h('small', { class: 'muted' }, p.clinic.address), h('br'),
+      p.clinic.phone ? h('a', { class: 'btn-outline', href: `tel:${p.clinic.phone}` }, `📞 Call ${p.clinic.phone.replace(/^\+92/, '0')}`) : h('small', {}, 'Phone not listed'))),
+    h('p', { class: 'muted small' }, 'This profile is based on public information and has not been verified by DocBook. ',
+      h('a', { href: new URL(`../claim.html?doctor=${encodeURIComponent(d.id)}`, import.meta.url).href }, 'Is this you? Claim, correct or remove it.')));
 }
 
 function doctorHeader(d, practice) {

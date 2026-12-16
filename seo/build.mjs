@@ -8,7 +8,7 @@
  * (Netlify build) and writes plain HTML pages that search engines can read
  * directly, one per real search intent:
  *
- *   /doctor/<name-specialty-sector-id>/       every listed, PMDC-verified doctor
+ *   /doctor/<name-specialty-sector-id>/       every public doctor (bookable, or directory-only from public info)
  *   /islamabad/                               directory of specialties, areas and hospitals
  *   /islamabad/<specialty>/                   e.g. /islamabad/gynecologist/
  *   /islamabad/<specialty>/<sector>/          e.g. /islamabad/gynecologist/f-8/
@@ -39,7 +39,7 @@ const BUILD_DATE = new Date().toISOString().slice(0, 10);
 
 // Copied to dist as-is. server/, scraper, .git, node_modules etc. are never published.
 const PUBLISH = [
-  'index.html', 'doctors.html', 'appointments.html', 'staff.html', 'admin.html', 'community.html', 'register-doctor.html',
+  'index.html', 'doctors.html', 'appointments.html', 'staff.html', 'admin.html', 'claim.html', 'community.html', 'register-doctor.html',
   'style.css', 'sw.js', '_headers', 'css', 'js', 'noor-academy', 'googleca0518415b2fcbac.html',
 ];
 
@@ -62,6 +62,14 @@ const fmtPhone = (e164) => {
   const area = /^(21|22|41|42|51|52|55|61|71|81|91)/.test(n) ? n.slice(0, 2) : n.slice(0, 3);
   return `0${area} ${n.slice(area.length)}`;
 };
+/** "3 doctors (1 with online booking)" — never calls unverified directory profiles "verified". */
+const doctorCount = (ds) => {
+  const b = ds.filter((d) => d.bookable).length;
+  if (b === ds.length) return plural(ds.length, 'PMDC-verified doctor') + ' with online booking';
+  if (b === 0) return plural(ds.length, 'doctor');
+  return `${plural(ds.length, 'doctor')} (${b} with online booking)`;
+};
+const anyBookable = (ds) => ds.some((d) => d.bookable);
 const fmtFee = (n) => (n > 0 ? `PKR ${n.toLocaleString('en-PK')}` : 'Fee on request');
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -146,7 +154,7 @@ function footer(popularLinks) {
     <div class="footer-brand">
       <span class="logo-icon" aria-hidden="true">🏥</span>
       <span class="logo-text">DocBook <span class="logo-sub">Islamabad</span></span>
-      <p>Doctor booking for Islamabad. Every listed doctor's PMDC registration is checked before they go live.</p>
+      <p>Doctor booking for Islamabad. Doctors with online booking have their PMDC registration checked by DocBook.</p>
     </div>
     <div class="footer-links"><h4>Quick Links</h4><ul>
       <li><a href="/doctors.html">Find Doctors</a></li>
@@ -213,6 +221,12 @@ ${footer(popular)}
 }
 
 // ─────────────────────────────────────────────────────────── components ──
+const callLink = (d) => {
+  const ph = d.practices.find((p) => p.clinicFull?.phone)?.clinicFull.phone;
+  return ph ? `<a class="btn-outline" href="tel:${esc(ph)}">📞 Call ${esc(fmtPhone(ph))}</a>` : '';
+};
+const claimLink = (d) => `<a class="btn-link small" href="/claim.html?doctor=${esc(d.id)}">Is this you? Claim, correct or remove this profile</a>`;
+
 const avatarHtml = (d, cls = '') => `<span class="avatar avatar-initials seo-avatar ${cls}" aria-hidden="true" data-hue="${d.hue}">${esc(d.initials)}</span>`;
 
 function doctorCard(d, { headingLevel = 'h3' } = {}) {
@@ -233,7 +247,9 @@ function doctorCard(d, { headingLevel = 'h3' } = {}) {
     </div>
     <div class="list-actions">
       <div class="list-fee">${d.minFeePkr > 0 ? `From ${esc(fmtFee(d.minFeePkr))}` : 'Fee on request'}</div>
-      <button type="button" class="btn-primary" data-book="${esc(d.id)}">Book appointment</button>
+      ${d.bookable
+        ? `<button type="button" class="btn-primary" data-book="${esc(d.id)}">Book appointment</button>`
+        : `<span class="directory-badge" title="Listed from public information">Not on online booking yet</span>${callLink(d)}`}
       <a class="btn-link" href="${esc(d.path)}">View profile</a>
     </div>
   </article>`;
@@ -270,7 +286,7 @@ function listingFaqs({ what, where, doctors }) {
   const sectors = [...new Set(doctors.flatMap((d) => d.practices.map((p) => p.sector)))].sort();
   const faqs = [
     { q: `How many ${what} are available ${where} on DocBook?`,
-      a: `${plural(doctors.length, 'PMDC-verified doctor')} ${doctors.length === 1 ? 'is' : 'are'} currently listed and bookable online ${where}.` },
+      a: `${doctorCount(doctors)} ${doctors.length === 1 ? 'is' : 'are'} currently listed ${where}.` },
   ];
   if (fees.length) {
     faqs.push({ q: `What is the consultation fee for ${what} ${where}?`,
@@ -283,7 +299,9 @@ function listingFaqs({ what, where, doctors }) {
       : 'Not at the moment. You can filter by doctor\'s gender on the search page to see female doctors in nearby sectors.' });
   if (sectors.length > 1) faqs.push({ q: `Which sectors do these doctors practise in?`, a: `${sectors.join(', ')}.` });
   faqs.push({ q: 'How do I book an appointment?',
-    a: 'Choose a doctor, pick a free time slot, and confirm with your mobile number. You get an SMS code to sign in and SMS reminders before your visit. You pay the fee at the clinic.' });
+    a: anyBookable(doctors)
+      ? 'For doctors with online booking: choose a free time slot and confirm with your mobile number. You get an SMS code to sign in and SMS reminders before your visit. For other doctors, call the clinic number shown. You pay the fee at the clinic.'
+      : 'These doctors are not on online booking yet. Call the clinic number shown on each profile to book. You pay the fee at the clinic.' });
   return faqs;
 }
 
@@ -312,6 +330,7 @@ async function loadData() {
       ...d,
       path: `/doctor/${slug}/`,
       minFeePkr: s.minFeePkr,
+      bookable: s.bookable !== false,
       initials: d.name.replace(/^dr\.?\s+/i, '').split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase(),
       hue: Math.abs(hash) % 360,
       practices: d.practices.map((p) => ({
@@ -384,7 +403,7 @@ function buildPages({ ref, doctors, sectorByCode, hospitalByShort }) {
         ${hours.length ? `<table class="hours"><caption class="sr-only">Clinic hours</caption><tbody>
           ${hours.map((h) => `<tr><th scope="row">${WEEKDAYS[h.weekday]}</th><td>${esc(to12h(h.start))} – ${esc(to12h(h.end))}</td></tr>`).join('')}
         </tbody></table>` : '<p class="muted">Hours not published yet; call the clinic.</p>'}
-        <button type="button" class="btn-primary" data-book="${esc(d.id)}">Book at this clinic</button>
+        ${d.bookable ? `<button type="button" class="btn-primary" data-book="${esc(d.id)}">Book at this clinic</button>` : ''}
       </section>`;
     }).join('\n');
 
@@ -394,7 +413,7 @@ function buildPages({ ref, doctors, sectorByCode, hospitalByShort }) {
       ...(SCHEMA_SPECIALTY[d.specialtySlug] ? { medicalSpecialty: `https://schema.org/${SCHEMA_SPECIALTY[d.specialtySlug]}` } : {}),
       ...(d.about ? { description: d.about.slice(0, 500) } : {}),
       ...(d.photoUrl ? { image: d.photoUrl } : {}),
-      isAcceptingNewPatients: true,
+      ...(d.bookable ? { isAcceptingNewPatients: true } : {}),
       ...(d.minFeePkr > 0 ? { priceRange: fmtFee(d.minFeePkr) } : {}),
       address: {
         '@type': 'PostalAddress', streetAddress: p0.clinicFull.address, addressLocality: 'Islamabad',
@@ -412,8 +431,10 @@ function buildPages({ ref, doctors, sectorByCode, hospitalByShort }) {
 
     pages.set(d.path, page({
       path: d.path,
-      title: `${d.name}, ${d.specialty} in ${where} | Book Online | DocBook`,
-      description: `Book ${d.name}, ${d.specialty}${d.qualifications ? ` (${d.qualifications})` : ''} at ${p0.clinic}, ${where}.${feeText} PMDC-verified. See clinic hours and free slots.`.slice(0, 300),
+      title: `${d.name}, ${d.specialty} in ${where} | ${d.bookable ? 'Book Online' : 'Clinic & Phone'} | DocBook`,
+      description: (d.bookable
+        ? `Book ${d.name}, ${d.specialty}${d.qualifications ? ` (${d.qualifications})` : ''} at ${p0.clinic}, ${where}.${feeText} PMDC-verified. See clinic hours and free slots.`
+        : `${d.name}, ${d.specialty}${d.qualifications ? ` (${d.qualifications})` : ''} at ${p0.clinic}, ${where}.${feeText} Clinic address and phone.`).slice(0, 300),
       h1: d.name,
       intro: `${esc(d.specialty)}${S?.nameUr ? ` <span lang="ur" dir="rtl">(${esc(S.nameUr)})</span>` : ''} · ${esc(where)}`,
       breadcrumbs: [home, isb, { name: pluralSpecialty(d.specialty), path: specPath(d.specialtySlug) },
@@ -427,9 +448,10 @@ function buildPages({ ref, doctors, sectorByCode, hospitalByShort }) {
     ${d.qualifications ? `<p><strong>Qualifications:</strong> ${esc(d.qualifications)}</p>` : ''}
     ${d.experienceYears ? `<p><strong>Experience:</strong> ${esc(d.experienceYears)} years</p>` : ''}
     <p><strong>Gender:</strong> ${d.gender === 'female' ? 'Female' : 'Male'} doctor</p>
-    <button type="button" class="btn-primary" data-book="${esc(d.id)}">Book appointment</button>
+    ${d.bookable ? `<button type="button" class="btn-primary" data-book="${esc(d.id)}">Book appointment</button>` : callLink(d)}
   </div>
 </div>
+${d.bookable ? '' : `<p class="directory-note">This profile is based on public information and has not been verified by DocBook. Online booking is not available yet, so please call the clinic to book. ${claimLink(d)}</p>`}
 ${d.about ? `<section class="seo-section"><h2>About ${esc(d.name)}</h2><p class="prose">${esc(d.about)}</p></section>` : ''}
 <section class="seo-section"><h2>Where ${esc(d.name)} practises</h2>
 ${practicesHtml}
@@ -450,15 +472,15 @@ ${linkGrid('Related', [
     const faqs = listingFaqs({ what: many.toLowerCase(), where: 'in Islamabad', doctors: S.doctors });
     pages.set(specPath(slug), page({
       path: specPath(slug),
-      title: `${many} in Islamabad: Book Online, See Fees | DocBook`,
-      description: `${plural(S.doctors.length, `PMDC-verified ${S.name.toLowerCase()}`, `PMDC-verified ${many.toLowerCase()}`)} in Islamabad${S.sectors.size ? ` across ${[...S.sectors.keys()].slice(0, 5).join(', ')}` : ''}. Compare fees, see clinic hours and book a free slot online.`,
+      title: `${many} in Islamabad: ${anyBookable(S.doctors) ? 'Book Online, ' : ''}Fees & Clinics | DocBook`,
+      description: `${doctorCount(S.doctors)}: ${many.toLowerCase()} in Islamabad${S.sectors.size ? ` across ${[...S.sectors.keys()].slice(0, 5).join(', ')}` : ''}. Compare fees and find clinic addresses and phone numbers.`,
       h1: `${many} in Islamabad`,
-      intro: `${plural(S.doctors.length, 'PMDC-verified doctor')} · book a real free slot online${S.nameUr ? ` · <span lang="ur" dir="rtl">${esc(S.nameUr)}</span>` : ''}`,
+      intro: `${esc(doctorCount(S.doctors))}${S.nameUr ? ` · <span lang="ur" dir="rtl">${esc(S.nameUr)}</span>` : ''}`,
       breadcrumbs: [home, isb, { name: many, path: specPath(slug) }],
       ld: [itemListLd(S.doctors), faqLd(faqs)],
       popular,
       body: `${linkGrid('By sector', sectorLinks)}
-<section class="seo-section"><h2>${esc(many)} you can book</h2>
+<section class="seo-section"><h2>${esc(many)} in Islamabad</h2>
 <div class="doctors-list">${S.doctors.map((d) => doctorCard(d)).join('\n')}</div></section>
 ${faqBlock(faqs)}`,
     }));
@@ -471,10 +493,10 @@ ${faqBlock(faqs)}`,
       const nearby = sectorLinks.filter((l) => l.path !== path).slice(0, 8);
       pages.set(path, page({
         path,
-        title: `${many} in ${code} Islamabad: Fees & Online Booking | DocBook`,
-        description: `${plural(ds.length, `${S.name.toLowerCase()}`, many.toLowerCase())} ${where}${name !== code ? ` (${name})` : ''}. PMDC-verified, fees listed, book a free time slot online with SMS reminders.`,
+        title: `${many} in ${code} Islamabad: Fees${anyBookable(ds) ? ' & Online Booking' : ' & Clinics'} | DocBook`,
+        description: `${plural(ds.length, `${S.name.toLowerCase()}`, many.toLowerCase())} ${where}${name !== code ? ` (${name})` : ''}. ${anyBookable(ds) ? 'Fees listed; book PMDC-verified doctors online with SMS reminders.' : 'Fees, clinic addresses and phone numbers.'}`,
         h1: `${many} in ${code}, Islamabad`,
-        intro: `${plural(ds.length, 'PMDC-verified doctor')} with clinics in ${esc(name)}`,
+        intro: `${esc(doctorCount(ds))} with clinics in ${esc(name)}`,
         breadcrumbs: [home, isb, { name: many, path: specPath(slug) }, { name: code, path }],
         ld: [itemListLd(ds), faqLd(sfaqs)],
         popular,
@@ -492,8 +514,8 @@ ${faqBlock(sfaqs)}`,
     const faqs = listingFaqs({ what: 'doctors', where: `at ${h.shortName}`, doctors: ds });
     pages.set(path, page({
       path,
-      title: `${h.name} (${h.shortName}) Islamabad: Doctors & Online Booking | DocBook`,
-      description: `Book ${plural(ds.length, 'doctor')} at ${h.name}${h.sector ? `, ${h.sector}` : ''}, Islamabad: ${specs.slice(0, 6).join(', ')}. Fees, clinic hours and free slots.`,
+      title: `${h.name} (${h.shortName}) Islamabad: Doctors${anyBookable(ds) ? ' & Online Booking' : ''} | DocBook`,
+      description: `${plural(ds.length, 'doctor')} at ${h.name}${h.sector ? `, ${h.sector}` : ''}, Islamabad: ${specs.slice(0, 6).join(', ')}. Fees, clinic hours and phone numbers.`,
       h1: `Doctors at ${h.name}`,
       intro: `${h.sector ? `${esc(h.sector)}, ` : ''}Islamabad · ${esc(specs.join(', '))}`,
       breadcrumbs: [home, isb, { name: h.shortName, path }],
@@ -517,9 +539,9 @@ ${faqBlock(faqs)}`,
   pages.set('/islamabad/', page({
     path: '/islamabad/',
     title: 'Doctors in Islamabad by Specialty, Sector & Hospital | DocBook',
-    description: `Browse ${plural(doctors.length, 'PMDC-verified doctor')} in Islamabad by specialty, sector (F-8, G-9, I-8…) and hospital. See fees and book online.`,
+    description: `Browse ${doctorCount(doctors)} in Islamabad by specialty, sector (F-8, G-9, I-8…) and hospital. See fees, clinic phones${anyBookable(doctors) ? ' and book online' : ''}.`,
     h1: 'Doctors in Islamabad',
-    intro: `${plural(doctors.length, 'PMDC-verified doctor')} you can book online, by specialty, sector and hospital.`,
+    intro: `${esc(doctorCount(doctors))}, by specialty, sector and hospital.`,
     breadcrumbs: [home, isb],
     popular,
     body: doctors.length
@@ -566,7 +588,7 @@ async function writeSitemapAndRobots(paths) {
   await writeFile(join(DIST, 'sitemap.xml'),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
   await writeFile(join(DIST, 'robots.txt'),
-    `User-agent: *\nAllow: /\nDisallow: /staff.html\nDisallow: /admin.html\nDisallow: /appointments.html\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+    `User-agent: *\nAllow: /\nDisallow: /staff.html\nDisallow: /admin.html\nDisallow: /claim.html\nDisallow: /appointments.html\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 }
 
 async function main() {
