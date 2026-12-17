@@ -64,6 +64,7 @@ const fmtPhone = (e164) => {
 };
 /** "3 doctors (1 with online booking)" — never calls unverified directory profiles "verified". */
 const doctorCount = (ds) => {
+  if (!ds.length) return 'No doctors listed yet';
   const b = ds.filter((d) => d.bookable).length;
   if (b === ds.length) return plural(ds.length, 'PMDC-verified doctor') + ' with online booking';
   if (b === 0) return plural(ds.length, 'doctor');
