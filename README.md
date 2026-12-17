@@ -101,7 +101,7 @@ Doctors or clinics use `claim.html` to claim, correct or remove a profile. Reque
 admin **Claims inbox**; call back to confirm identity first. A completed removal hides the profile
 and blocks it from being re-added by bulk actions.
 
-## SEO pages (built on every Netlify deploy)
+## SEO pages (built on every Cloudflare Pages deploy)
 
 `seo/build.mjs` reads the public API and writes plain HTML pages that Google can index:
 a profile per verified doctor (`/doctor/…/`), specialty and specialty + sector listings
@@ -114,9 +114,29 @@ API_URL=http://localhost:8080 SITE_URL=http://localhost:8000 node seo/build.mjs 
 cd dist && python3 -m http.server 8000
 ```
 
-Netlify runs it via `netlify.toml`. Pages refresh on every push, daily via
-`.github/workflows/rebuild-seo.yml` (needs the `NETLIFY_BUILD_HOOK` secret), and about two
-minutes after a doctor or clinic changes if the API has `SITE_BUILD_HOOK_URL` set.
+### Hosting: Cloudflare Pages
+
+The site moved from Netlify because Netlify's free plan allows about 20 production deploys a
+month (300 credits, 15 per deploy), and directory edits trigger rebuilds. Cloudflare Pages
+allows 500 builds a month on its free plan.
+
+| Setting | Value |
+|---|---|
+| Production branch | `main` |
+| Build command | `node seo/build.mjs` |
+| Build output directory | `dist` |
+| Variable `SITE_URL` | the site address, e.g. `https://docbook-islamabad.pages.dev` (the build refuses to run without it) |
+| Variable `API_URL` | `https://islamabaddoctors.onrender.com` |
+| Variable `SKIP_DEPENDENCY_INSTALL` | `1` (the build uses Node built-ins only; skips installing the scraper's Python packages) |
+
+Node 22 comes from `.node-version`. On Cloudflare, `/doctors.html` is served at `/doctors`, so the
+build writes extensionless links, canonical URLs and sitemap entries (`PRETTY_URLS`), `_headers`
+lists both forms, and the service worker stores redirect-free copies for offline use.
+
+Pages refresh on every push to `main`, daily via `.github/workflows/rebuild-seo.yml` (needs the
+`SITE_BUILD_HOOK` secret), and about two minutes after a doctor or clinic changes if the API has
+`SITE_BUILD_HOOK_URL` set. Both hold the Cloudflare deploy hook URL, which is a secret.
+The API's `CORS_ORIGINS` must include the site address.
 
 ## Data import (legacy)
 

@@ -1,9 +1,10 @@
 name: Rebuild SEO pages daily
 
-# Netlify rebuilds on every push. This also rebuilds once a day so new doctors,
-# fees and hours added through the API appear on the public pages.
-# Setup: Netlify → Project configuration → Build & deploy → Build hooks → Add build hook,
-# then GitHub → Settings → Secrets and variables → Actions → New secret NETLIFY_BUILD_HOOK.
+# Cloudflare Pages rebuilds on every push to main. This also rebuilds once a day so new doctors,
+# fees and hours added through the API appear on the public pages even if the API's own
+# rebuild request was missed (e.g. the free Render service was asleep).
+# Setup: Cloudflare → Workers & Pages → (project) → Settings → Builds → Deploy hooks → Add,
+# then GitHub → Settings → Secrets and variables → Actions → New secret SITE_BUILD_HOOK.
 
 on:
   schedule:
@@ -14,9 +15,9 @@ jobs:
   rebuild:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Netlify build
+      - name: Trigger site build
         env:
-          HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+          HOOK: ${{ secrets.SITE_BUILD_HOOK }}
         run: |
-          if [ -z "$HOOK" ]; then echo "NETLIFY_BUILD_HOOK secret not set; skipping"; exit 0; fi
-          curl -fsS -X POST -d '{}' "$HOOK"
+          if [ -z "$HOOK" ]; then echo "SITE_BUILD_HOOK secret not set; skipping"; exit 0; fi
+          curl -fsS -X POST "$HOOK"

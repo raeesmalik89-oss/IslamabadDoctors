@@ -6,7 +6,7 @@
 //     so search works on a flaky connection and in lifts/basements.
 //   • Anything personal or time-critical (/auth, /v1/appointments, slots,
 //     availability) is NEVER cached — no patient data is written to disk.
-const VERSION = 'docbook-v1';
+const VERSION = 'docbook-v2';
 const SHELL = `${VERSION}-shell`;
 const PUBLIC_API = `${VERSION}-public-api`;
 const SHELL_FILES = [
@@ -15,9 +15,40 @@ const SHELL_FILES = [
   'js/doctors-page.js', 'js/home.js', 'js/appointments-page.js',
 ];
 
+// Cloudflare Pages answers /doctors.html with a redirect to /doctors. A cached response that
+// followed a redirect is refused by browsers when used for a page load ("a redirected response
+// was used for a request whose redirect mode is not 'follow'"), which would break offline mode.
+// So redirected responses are copied into a plain response and stored under BOTH addresses.
+async function plain(res) {
+  if (!res.redirected) return res;
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
+async function precache(cache, path) {
+  const res = await fetch(path, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`precache ${path}: ${res.status}`);
+  const finalUrl = res.url;
+  const clean = await plain(res);
+  await cache.put(new URL(path, self.location).href, clean.clone());
+  if (finalUrl && finalUrl !== new URL(path, self.location).href) await cache.put(finalUrl, clean);
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(SHELL)
+    .then((c) => Promise.all(SHELL_FILES.map((f) => precache(c, f))))
+    .then(() => self.skipWaiting()));
 });
+
+/** Offline page: the same page in either address form, else the doctor search page. */
+async function offlinePage(request) {
+  const url = new URL(request.url);
+  const alt = url.pathname.endsWith('.html') ? url.pathname.slice(0, -5)
+    : url.pathname.endsWith('/') ? null : `${url.pathname}.html`;
+  return (await caches.match(request, { ignoreSearch: true }))
+    || (alt && await caches.match(new URL(alt, url).href, { ignoreSearch: true }))
+    || (await caches.match(new URL('doctors.html', self.location).href))
+    || Response.error();
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
@@ -32,7 +63,7 @@ async function staleWhileRevalidate(cacheName, request, maxEntries) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   const network = fetch(request).then(async (res) => {
-    if (res.ok) {
+    if (res.ok && !res.redirected) {
       await cache.put(request, res.clone());
       if (maxEntries) {
         const keys = await cache.keys();
@@ -50,8 +81,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(async () =>
-      (await caches.match(request, { ignoreSearch: true })) || caches.match('doctors.html')));
+    event.respondWith(fetch(request).catch(() => offlinePage(request)));
     return;
   }
   if (url.origin === self.location.origin) {

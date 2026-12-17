@@ -19,7 +19,7 @@
  * "gynecologist in I-16" pages would be thin doorway pages, which Google
  * penalises, and would mislead patients.
  *
- * Data comes from the public API only (no database credentials on Netlify).
+ * Data comes from the public API only (no database credentials on the static host).
  * Usage:  API_URL=https://… SITE_URL=https://… node seo/build.mjs
  * Output: ./dist (the publish directory); the source files are never modified.
  */
@@ -32,8 +32,35 @@ const DIST = join(ROOT, 'dist');
 const LEGACY_SITE = 'https://raeesmalik89-oss.github.io/IslamabadDoctors/';
 const DEFAULT_API = 'https://islamabaddoctors.onrender.com';
 
-// Netlify sets URL to the site's primary address (custom domain once added).
+// Hosting. Cloudflare Pages sets CF_PAGES=1; its CF_PAGES_URL is the address of ONE deployment
+// (abc123.project.pages.dev), not the site, so SITE_URL must be set in the Pages settings.
+// Netlify sets URL to the site's primary address.
+const ON_CLOUDFLARE = process.env.CF_PAGES === '1';
 const SITE_URL = (process.env.SITE_URL || process.env.URL || 'http://localhost:8000').replace(/\/$/, '');
+if (ON_CLOUDFLARE && !process.env.SITE_URL) {
+  // Fail the build rather than publish canonical links and a sitemap pointing at localhost.
+  console.error('[seo] BUILD FAILED: set SITE_URL (e.g. https://docbook-islamabad.pages.dev) in Cloudflare Pages → Settings → Variables and Secrets');
+  process.exit(1);
+}
+// Cloudflare Pages always redirects /doctors.html → /doctors (and /x/index.html → /x/).
+// Canonical links, the sitemap and our own links must use the final address, or every
+// click costs a redirect and Google sees canonical URLs that redirect.
+const PRETTY_URLS = process.env.PRETTY_URLS ? process.env.PRETTY_URLS === '1' : ON_CLOUDFLARE;
+const ROOT_PAGES = 'doctors|appointments|staff|admin|claim|community|register-doctor';
+const escRe = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Site path in its public form: '/doctors.html' → '/doctors' when PRETTY_URLS. */
+const pub = (path) => (PRETTY_URLS ? path.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '') : path);
+
+/** Rewrite links to the root .html pages in a finished HTML document (PRETTY_URLS only). */
+function prettify(html) {
+  if (!PRETTY_URLS) return html;
+  return html
+    .replace(new RegExp(`${escRe(SITE_URL)}/index\\.html`, 'g'), `${SITE_URL}/`)
+    .replace(new RegExp(`${escRe(SITE_URL)}/(${ROOT_PAGES})\\.html`, 'g'), `${SITE_URL}/$1`)
+    .replace(/href="\/?index\.html/g, 'href="/')
+    .replace(new RegExp(`href="\\/?(${ROOT_PAGES})\\.html`, 'g'), 'href="/$1');
+}
 const API_URL = (process.env.API_URL || DEFAULT_API).replace(/\/$/, '');
 const BUILD_DATE = new Date().toISOString().slice(0, 10);
 
@@ -579,17 +606,18 @@ async function rewriteStatic({ popular }) {
     s = s.split(LEGACY_SITE).join(`${SITE_URL}/`);
     s = s.split('http://localhost:8080').join(API_URL).split(DEFAULT_API).join(API_URL);
     s = s.replace(/<!-- SEO:POPULAR -->[\s\S]*?<!-- \/SEO:POPULAR -->/, `<!-- SEO:POPULAR -->${popular}<!-- /SEO:POPULAR -->`);
+    if (f.endsWith('.html')) s = prettify(s);
     if (s !== before) await writeFile(f, s);
   }
 }
 
 async function writeSitemapAndRobots(paths) {
-  const staticPaths = ['/', '/doctors.html', '/community.html', '/register-doctor.html'];
+  const staticPaths = ['/', '/doctors.html', '/community.html', '/register-doctor.html'].map(pub);
   const urls = [...staticPaths, ...paths].map((p) => `  <url><loc>${esc(SITE_URL + p)}</loc><lastmod>${BUILD_DATE}</lastmod></url>`);
   await writeFile(join(DIST, 'sitemap.xml'),
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
   await writeFile(join(DIST, 'robots.txt'),
-    `User-agent: *\nAllow: /\nDisallow: /staff.html\nDisallow: /admin.html\nDisallow: /claim.html\nDisallow: /appointments.html\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+    `User-agent: *\nAllow: /\nDisallow: /staff\nDisallow: /admin\nDisallow: /claim\nDisallow: /appointments\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 }
 
 async function main() {
@@ -603,10 +631,10 @@ async function main() {
   for (const [path, html] of pages) {
     const file = join(DIST, path, 'index.html');
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, html);
+    await writeFile(file, prettify(html));
   }
   await writeSitemapAndRobots([...pages.keys()].sort());
-  log(`wrote ${pages.size} pages + sitemap.xml + robots.txt to ${relative(ROOT, DIST)}/ in ${((Date.now() - started) / 1000).toFixed(1)}s (site ${SITE_URL})`);
+  log(`wrote ${pages.size} pages + sitemap.xml + robots.txt to ${relative(ROOT, DIST)}/ in ${((Date.now() - started) / 1000).toFixed(1)}s (site ${SITE_URL}${PRETTY_URLS ? ', extensionless URLs' : ''})`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

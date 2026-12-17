@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { logger } from '../logger.js';
 
 /**
- * Ask Netlify to rebuild the public SEO pages after the directory changes
+ * Ask the static host (Cloudflare Pages deploy hook) to rebuild the public SEO pages after the directory changes
  * (doctor verified or unlisted, fee/hours/clinic edited). Debounced: ten edits
  * in a row by a receptionist cause one rebuild, two minutes after the last one.
  * Does nothing when SITE_BUILD_HOOK_URL is not set.

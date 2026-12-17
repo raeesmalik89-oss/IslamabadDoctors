@@ -100,7 +100,8 @@ export function watchConnectivity() {
 
 export function registerServiceWorker() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* non-fatal */ });
+    // Resolved from this module, so /doctor/…/ pages register the root worker (scope /), not /doctor/…/sw.js.
+    navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => { /* non-fatal */ });
   }
 }
 

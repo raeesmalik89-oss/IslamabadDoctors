@@ -1,5 +1,9 @@
-# Netlify security headers. seo/build.mjs rewrites the API origin in connect-src from the API_URL setting.
-# (GitHub Pages cannot send headers, which is why the site is hosted on Netlify.)
+# Security headers for Cloudflare Pages. seo/build.mjs rewrites the API origin in connect-src from API_URL.
+#
+# Cloudflare serves /doctors.html at /doctors (it redirects the .html form), so every
+# page-specific rule below lists both forms. The strict CSP is set once for the whole site
+# and removed ("! header") only from the older pages that still use inline <script>/<style>.
+# Rules apply in file order and a later rule can only detach what an earlier rule added.
 
 /*
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
@@ -7,33 +11,41 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=(), interest-cohort=()
   X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
 
-# Rebuilt pages: no inline scripts at all, so a strict CSP is possible.
-/
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
-/index.html
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
-/doctors.html
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
-/appointments.html
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+# Older pages with inline scripts/styles: no CSP yet (same as before the move).
+/community
+  ! Content-Security-Policy
+/community.html
+  ! Content-Security-Policy
+/register-doctor
+  ! Content-Security-Policy
+/register-doctor.html
+  ! Content-Security-Policy
+/noor-academy/*
+  ! Content-Security-Policy
+
+# Personal or staff pages: never stored by browsers or proxies, never indexed.
+/appointments
   Cache-Control: no-store
-/staff.html
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+/appointments.html
+  Cache-Control: no-store
+/staff
   Cache-Control: no-store
   X-Robots-Tag: noindex
-
-/claim.html
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+/staff.html
+  Cache-Control: no-store
+  X-Robots-Tag: noindex
+/admin
+  Cache-Control: no-store
   X-Robots-Tag: noindex
 /admin.html
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   Cache-Control: no-store
   X-Robots-Tag: noindex
-/doctor/*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
-/islamabad/*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self' https://islamabaddoctors.onrender.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+/claim
+  X-Robots-Tag: noindex
+/claim.html
+  X-Robots-Tag: noindex
 
 /sw.js
   Cache-Control: no-cache

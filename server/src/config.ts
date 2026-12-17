@@ -37,7 +37,7 @@ const schema = z.object({
   SMS_SENDER_ID: z.string().max(11).default('DocBook'),
 
   RUN_OUTBOX_WORKER: z.stringbool().default(true),
-  // Netlify build hook: rebuilds the SEO pages a few minutes after doctors/clinics/hours change. Optional.
+  // Static-host deploy hook (Cloudflare Pages): rebuilds the SEO pages a few minutes after doctors/clinics/hours change. Optional.
   SITE_BUILD_HOOK_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
 });
 
