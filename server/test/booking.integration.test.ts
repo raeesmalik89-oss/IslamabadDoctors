@@ -293,3 +293,137 @@ describe('public directory', () => {
     expect(res.body.days).toHaveLength(7);
   });
 });
+
+describe('admin doctor onboarding', () => {
+  let adminTok: string;
+  let docId: string;
+  beforeAll(async () => {
+    const hash = await hashPassword('Str0ng-password');
+    const a = await pool.query(`INSERT INTO users (role, full_name, email, phone_e164, password_hash)
+      VALUES ('super_admin','Root','root@x.pk','+923009990009',$1) RETURNING id`, [hash]);
+    adminTok = staffToken(a.rows[0].id, 'super_admin');
+    docId = (await pool.query(`INSERT INTO doctors (full_name, gender, specialty_id, legacy_source)
+      VALUES ('Dr. Imported 100% Real_Name', 'male', (SELECT id FROM specialties WHERE slug='dentist'), 'Marham') RETURNING id`)).rows[0].id;
+  });
+
+  it('lists unlisted imported doctors with search (LIKE wildcards are literal)', async () => {
+    const res = await request(app).get('/v1/manage/doctors?status=unlisted&q=100%25%20Real_').set(bearer(adminTok));
+    expect(res.status).toBe(200);
+    expect(res.body.doctors.map((d: any) => d.id)).toEqual([docId]);
+    const wild = await request(app).get('/v1/manage/doctors?q=%25').set(bearer(adminTok));
+    expect(wild.body.doctors.every((d: any) => d.fullName.includes('%'))).toBe(true);
+  });
+
+  it('only super_admin can use it', async () => {
+    const res = await request(app).get('/v1/manage/doctors').set(bearer(staffToken(fx.adminA, 'clinic_admin')));
+    expect(res.status).toBe(403);
+  });
+
+  it('cannot list a doctor without a PMDC number; can after adding one', async () => {
+    expect((await request(app).post(`/v1/manage/doctors/${docId}/verify`).set(bearer(adminTok)).send({})).status).toBe(400);
+    const patch = await request(app).patch(`/v1/manage/doctors/${docId}`).set(bearer(adminTok))
+      .send({ pmdcNumber: '12345-p', experienceYears: 7, fullName: 'Dr. Imported Real' });
+    expect(patch.status).toBe(200);
+    expect((await request(app).post(`/v1/manage/doctors/${docId}/verify`).set(bearer(adminTok)).send({})).status).toBe(200);
+    const detail = await request(app).get(`/v1/manage/doctors/${docId}`).set(bearer(adminTok));
+    expect(detail.body).toMatchObject({ pmdcNumber: '12345-P', isListed: true, experienceYears: 7, fullName: 'Dr. Imported Real' });
+  });
+
+  it('rejects a duplicate PMDC number, and removing the PMDC number unlists the doctor', async () => {
+    const dup = await request(app).patch(`/v1/manage/doctors/${docId}`).set(bearer(adminTok)).send({ pmdcNumber: 'T-1' });
+    expect(dup.status).toBe(409);
+    await request(app).patch(`/v1/manage/doctors/${docId}`).set(bearer(adminTok)).send({ pmdcNumber: null });
+    const detail = await request(app).get(`/v1/manage/doctors/${docId}`).set(bearer(adminTok));
+    expect(detail.body.isListed).toBe(false);
+  });
+
+  it('edits a clinic and shows practices with hours on the doctor detail', async () => {
+    const r = await request(app).patch(`/v1/manage/clinics/${fx.clinicA}`).set(bearer(adminTok))
+      .send({ address: 'Street 5, F-8 Markaz', phone: '051-2800500', hospital: 'ali-medical' });
+    expect(r.status).toBe(200);
+    const detail = await request(app).get(`/v1/manage/doctors/${fx.doctorId}`).set(bearer(adminTok));
+    const pr = detail.body.practices.find((p: any) => p.clinic.id === fx.clinicA);
+    expect(pr.clinic).toMatchObject({ address: 'Street 5, F-8 Markaz', phone: '+92512800500', hospital: 'ali-medical' });
+    expect(pr.hours).toHaveLength(7);
+  });
+});
+
+describe('directory profiles (visible, not bookable) and claims', () => {
+  let adminTok: string;
+  let dirDoc: string;
+  let dirPractice: string;
+  beforeAll(async () => {
+    const hash = await hashPassword('Str0ng-password');
+    const a = await pool.query(`INSERT INTO users (role, full_name, email, phone_e164, password_hash)
+      VALUES ('super_admin','Root2','root2@x.pk','+923009990010',$1) RETURNING id`, [hash]);
+    adminTok = staffToken(a.rows[0].id, 'super_admin');
+    dirDoc = (await pool.query(`INSERT INTO doctors (full_name, gender, specialty_id, about, legacy_source)
+      VALUES ('Dr. Directory Zubair', 'male', (SELECT id FROM specialties WHERE slug='urologist'), 'Copied bio from another site', 'Marham') RETURNING id`)).rows[0].id;
+    await pool.query(`UPDATE clinics SET phone_e164 = '+92512223344' WHERE id = $1`, [fx.clinicB]);
+    dirPractice = (await pool.query(`INSERT INTO practices (doctor_id, clinic_id, fee_pkr) VALUES ($1, $2, 2200) RETURNING id`, [dirDoc, fx.clinicB])).rows[0].id;
+    // hours exist, but a directory doctor must still not be bookable
+    await pool.query(`INSERT INTO practice_hours (practice_id, weekday, start_time, end_time) SELECT $1, d, '09:00', '13:00' FROM generate_series(0,6) d`, [dirPractice]);
+  });
+
+  const names = async (qs = '') => (await request(app).get(`/v1/doctors?pageSize=50${qs}`)).body.doctors.map((d: any) => d.name);
+
+  it('a hidden doctor is not public', async () => {
+    expect(await names('&q=Zubair')).not.toContain('Dr. Directory Zubair');
+    expect((await request(app).get(`/v1/doctors/${dirDoc}`)).status).toBe(404);
+    expect((await request(app).post(`/v1/doctors/${dirDoc}/claims`).send({ kind: 'claim', requester: 'Zubair', relation: 'doctor', phone: '03001234567' })).status).toBe(404);
+  });
+
+  it('bulk-add puts imported doctors with a clinic in the directory; they show as not bookable, without copied bios', async () => {
+    const r = await request(app).post('/v1/manage/directory/bulk-add').set(bearer(adminTok));
+    expect(r.body.added).toBeGreaterThan(0);
+    const res = await request(app).get('/v1/doctors?q=Zubair');
+    const d = res.body.doctors.find((x: any) => x.name === 'Dr. Directory Zubair');
+    expect(d).toMatchObject({ bookable: false });
+    expect(d.practices[0].phone).toBe('+92512223344');
+    const profile = await request(app).get(`/v1/doctors/${dirDoc}`);
+    expect(profile.body).toMatchObject({ bookable: false, about: null });
+    expect(await names('&bookable=true')).not.toContain('Dr. Directory Zubair');
+  });
+
+  it('bookable doctors rank before directory profiles', async () => {
+    const list = await names();
+    expect(list.indexOf('Dr. Race Test')).toBeLessThan(list.indexOf('Dr. Directory Zubair'));
+  });
+
+  it('cannot be booked even though the clinic has hours', async () => {
+    const day = (await pool.query(`SELECT to_char((now() AT TIME ZONE 'Asia/Karachi')::date + 1, 'YYYY-MM-DD') AS d`)).rows[0].d;
+    const slots = await request(app).get(`/v1/practices/${dirPractice}/slots?date=${day}`);
+    expect(slots.body.slots).toHaveLength(0);
+    const p = await makePatient();
+    const res = await request(app).post('/v1/appointments').set(bearer(p.token)).set('Idempotency-Key', randomUUID())
+      .send({ practiceId: dirPractice, start: `${day}T09:00:00+05:00` });
+    expect(res.status).toBe(409);
+  });
+
+  it('accepts a claim, rejects bad phones and duplicates', async () => {
+    const bad = await request(app).post(`/v1/doctors/${dirDoc}/claims`).send({ kind: 'claim', requester: 'Zubair', relation: 'doctor', phone: '12345' });
+    expect(bad.status).toBe(400);
+    const ok = await request(app).post(`/v1/doctors/${dirDoc}/claims`)
+      .send({ kind: 'remove', requester: 'Dr Zubair', relation: 'doctor', phone: '0300 765 4321', pmdcNumber: '9999-p', message: '<b>please remove</b>' });
+    expect(ok.status).toBe(201);
+    const dup = await request(app).post(`/v1/doctors/${dirDoc}/claims`).send({ kind: 'remove', requester: 'Dr Zubair', relation: 'doctor', phone: '03007654321' });
+    expect(dup.status).toBe(409);
+  });
+
+  it('completing a removal hides the profile and bulk-add never re-adds it', async () => {
+    const claims = await request(app).get('/v1/manage/claims').set(bearer(adminTok));
+    const c = claims.body.claims.find((x: any) => x.doctorId === dirDoc);
+    expect(c).toMatchObject({ kind: 'remove', pmdcNumber: '9999-P', phone: '+923007654321', message: '<b>please remove</b>' });
+    expect((await request(app).post(`/v1/manage/claims/${c.id}/resolve`).set(bearer(adminTok)).send({ status: 'done' })).status).toBe(200);
+    expect((await request(app).get(`/v1/doctors/${dirDoc}`)).status).toBe(404);
+    await request(app).post('/v1/manage/directory/bulk-add').set(bearer(adminTok));
+    expect((await request(app).get(`/v1/doctors/${dirDoc}`)).status).toBe(404);
+    const again = await request(app).post(`/v1/manage/doctors/${dirDoc}/directory`).set(bearer(adminTok)).send({ show: true });
+    expect(again.status).toBe(409);
+    expect((await request(app).post(`/v1/manage/claims/${c.id}/resolve`).set(bearer(adminTok)).send({ status: 'done' })).status).toBe(404);
+  });
+
+  it('claims inbox is admin-only', async () => {
+    expect((await request(app).get('/v1/manage/claims').set(bearer(staffToken(fx.adminA, 'clinic_admin')))).status).toBe(403);
+  });
+});

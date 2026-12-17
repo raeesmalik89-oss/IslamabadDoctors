@@ -87,3 +87,12 @@ button, .chip, .slot, select, input { min-height: 44px; }
   .appt-card { flex-direction: column; }
   .appt-side { align-items: flex-start; }
 }
+
+/* Directory-only profiles (public information, no online booking) */
+.directory-badge { display: inline-block; font-size: 12px; font-weight: 600; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 4px 10px; }
+.directory-clinic { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.directory-clinic .btn-outline { display: inline-block; margin-top: 6px; }
+.small { font-size: 13px; }
+.list-actions .btn-outline { text-align: center; }
+.claim-card { max-width: 560px; }
+.claim-kinds { flex-direction: column; align-items: flex-start; }

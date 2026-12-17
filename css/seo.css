@@ -31,3 +31,5 @@
   .profile-top { flex-direction: column; }
   .seo-card .list-actions { align-items: flex-start; }
 }
+.directory-note { background: #fffbeb; border: 1px solid #fde68a; border-radius: var(--radius-sm); padding: 12px 14px; margin: 16px 0; max-width: 75ch; }
+.directory-note .btn-link { display: inline; }

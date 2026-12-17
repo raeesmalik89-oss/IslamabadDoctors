@@ -118,6 +118,7 @@ export const api = {
   get: (path, opts) => request(path, { ...opts, method: 'GET' }),
   post: (path, body, opts) => request(path, { ...opts, method: 'POST', body }),
   patch: (path, body, opts) => request(path, { ...opts, method: 'PATCH', body }),
+  put: (path, body, opts) => request(path, { ...opts, method: 'PUT', body }),
 };
 
 export const session = {
@@ -146,6 +147,7 @@ export const authed = {
   get: (path, opts) => request(path, { ...opts, method: 'GET', auth: true }),
   post: (path, body, opts) => request(path, { ...opts, method: 'POST', body, auth: true }),
   patch: (path, body, opts) => request(path, { ...opts, method: 'PATCH', body, auth: true }),
+  put: (path, body, opts) => request(path, { ...opts, method: 'PUT', body, auth: true }),
 };
 
 // Reference data rarely changes: keep a copy for instant first paint on slow connections.

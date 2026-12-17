@@ -15,7 +15,9 @@
     "seed:demo": "tsx scripts/seed-demo.ts",
     "import:legacy": "tsx scripts/import-legacy.ts ../doctors.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "create-admin": "tsx scripts/create-admin.ts",
+    "remove-demo": "tsx scripts/remove-demo.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

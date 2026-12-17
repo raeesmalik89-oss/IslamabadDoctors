@@ -140,6 +140,196 @@ manageRouter.post('/doctors/:id/unlist', superAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── Doctor onboarding (super_admin): list, inspect, edit ─────────────────
+const escapeLike = (v: string) => v.replace(/[\\%_]/g, (m) => `\\${m}`);
+
+manageRouter.get('/doctors', superAdmin, async (req, res) => {
+  const q = z.object({
+    q: z.string().trim().max(80).optional().transform((v) => (v ? v : undefined)),
+    // listed = bookable; directory = visible, not bookable; hidden = not public; unlisted = not bookable (directory + hidden)
+    status: z.enum(['all', 'listed', 'directory', 'hidden', 'unlisted']).default('all'),
+    page: z.coerce.number().int().min(1).max(200).default(1),
+  }).parse(req.query);
+  const { rows } = await pool.query(
+    `SELECT d.id, d.full_name AS "fullName", d.gender, sp.slug AS specialty, sp.name AS "specialtyName",
+            d.pmdc_number AS "pmdcNumber", d.qualifications, d.experience_years AS "experienceYears",
+            d.verified_at IS NOT NULL AS verified, d.is_listed AS "isListed", d.legacy_source AS "legacySource",
+            d.in_directory AS "inDirectory", d.directory_opt_out AS "directoryOptOut",
+            (SELECT count(*) FROM profile_claims pc WHERE pc.doctor_id = d.id AND pc.status = 'pending') AS "pendingClaims",
+            (SELECT count(*) FROM practices p WHERE p.doctor_id = d.id AND p.is_active) AS "activePractices",
+            (SELECT count(*) FROM practice_hours ph JOIN practices p ON p.id = ph.practice_id
+              WHERE p.doctor_id = d.id AND p.is_active) AS "hourRanges",
+            count(*) OVER () AS total
+     FROM doctors d JOIN specialties sp ON sp.id = d.specialty_id
+     WHERE ($1::text IS NULL OR d.full_name ILIKE '%' || $2 || '%' OR d.pmdc_number ILIKE $2 || '%')
+       AND ($3 = 'all' OR ($3 = 'listed' AND d.is_listed) OR ($3 = 'unlisted' AND NOT d.is_listed)
+            OR ($3 = 'directory' AND d.in_directory AND NOT d.is_listed)
+            OR ($3 = 'hidden' AND NOT d.in_directory AND NOT d.is_listed))
+     ORDER BY d.is_listed, d.full_name
+     LIMIT 50 OFFSET $4`,
+    [q.q ?? null, q.q ? escapeLike(q.q) : null, q.status, (q.page - 1) * 50],
+  );
+  res.json({ total: rows[0]?.total ?? 0, page: q.page, doctors: rows.map(({ total: _t, ...r }) => r) });
+});
+
+manageRouter.get('/doctors/:id', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const { rows } = await pool.query(
+    `SELECT d.id, d.full_name AS "fullName", d.gender, sp.slug AS specialty, d.pmdc_number AS "pmdcNumber",
+            d.qualifications, d.experience_years AS "experienceYears", d.about, d.photo_url AS "photoUrl",
+            d.verified_at AS "verifiedAt", d.is_listed AS "isListed", d.legacy_source AS "legacySource",
+            d.user_id IS NOT NULL AS "hasLogin", d.in_directory AS "inDirectory", d.directory_opt_out AS "directoryOptOut",
+            coalesce((SELECT json_agg(json_build_object('id', pc.id, 'kind', pc.kind, 'requester', pc.requester,
+                'relation', pc.relation, 'phone', pc.phone_e164, 'pmdcNumber', pc.pmdc_number, 'message', pc.message,
+                'status', pc.status, 'createdAt', pc.created_at) ORDER BY pc.created_at DESC)
+              FROM profile_claims pc WHERE pc.doctor_id = d.id), '[]'::json) AS claims,
+            coalesce((SELECT json_agg(json_build_object(
+                'id', p.id, 'feePkr', p.fee_pkr, 'slotMinutes', p.slot_minutes, 'bookingHorizonDays', p.booking_horizon_days,
+                'autoConfirm', p.auto_confirm, 'isActive', p.is_active,
+                'clinic', json_build_object('id', c.id, 'name', c.name, 'sector', s.code, 'hospital', h.slug,
+                                            'address', c.address, 'phone', c.phone_e164, 'isActive', c.is_active),
+                'hours', coalesce((SELECT json_agg(json_build_object('weekday', ph.weekday,
+                            'start', to_char(ph.start_time, 'HH24:MI'), 'end', to_char(ph.end_time, 'HH24:MI'))
+                          ORDER BY ph.weekday, ph.start_time) FROM practice_hours ph WHERE ph.practice_id = p.id), '[]'::json)
+              ) ORDER BY p.created_at)
+             FROM practices p JOIN clinics c ON c.id = p.clinic_id JOIN sectors s ON s.id = c.sector_id
+             LEFT JOIN hospitals h ON h.id = c.hospital_id
+             WHERE p.doctor_id = d.id), '[]'::json) AS practices
+     FROM doctors d JOIN specialties sp ON sp.id = d.specialty_id WHERE d.id = $1`,
+    [id],
+  );
+  if (!rows[0]) throw notFound('Doctor');
+  res.json(rows[0]);
+});
+
+manageRouter.patch('/doctors/:id', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const b = doctorSchema.partial().extend({
+    pmdcNumber: z.string().trim().toUpperCase().regex(/^[0-9A-Z-]{3,20}$/, 'PMDC number: 3–20 letters, digits or dashes').nullable().optional(),
+    qualifications: z.string().trim().max(200).nullable().optional(),
+    about: z.string().trim().max(2000).nullable().optional(),
+    experienceYears: z.number().int().min(0).max(70).nullable().optional(),
+    photoUrl: httpsUrl.nullable().optional(),
+  }).parse(req.body);
+
+  // Column names come from this fixed map only; values are always parameters.
+  const cols: Record<string, string> = {
+    fullName: 'full_name', gender: 'gender', pmdcNumber: 'pmdc_number', qualifications: 'qualifications',
+    experienceYears: 'experience_years', about: 'about', photoUrl: 'photo_url',
+  };
+  const sets: string[] = [];
+  const vals: unknown[] = [id];
+  for (const [key, col] of Object.entries(cols)) {
+    if (key in b) { vals.push((b as Record<string, unknown>)[key] ?? null); sets.push(`${col} = $${vals.length}`); }
+  }
+  if (b.specialty) { vals.push(await idOf('specialties', 'slug', b.specialty)); sets.push(`specialty_id = $${vals.length}`); }
+  if (!sets.length) throw badRequest('NOTHING_TO_UPDATE', 'No fields to update');
+  // Removing the PMDC number also takes the doctor off the public site.
+  if ('pmdcNumber' in b && !b.pmdcNumber) sets.push('is_listed = false', 'verified_at = NULL');
+  try {
+    const r = await pool.query(`UPDATE doctors SET ${sets.join(', ')} WHERE id = $1`, vals);
+    if (!r.rowCount) throw notFound('Doctor');
+  } catch (err) {
+    if (pgErrorInfo(err).code === '23505') throw conflict('PMDC_EXISTS', 'Another doctor already has this PMDC number');
+    throw err;
+  }
+  await audit(req, 'doctor.update', 'doctor', id, { fields: Object.keys(b) });
+  invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
+  res.json({ ok: true });
+});
+
+manageRouter.patch('/clinics/:id', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const b = clinicSchema.partial().extend({
+    hospital: z.string().max(60).nullable().optional(),
+    phone: pkPhone.nullable().optional(),
+    isActive: z.boolean().optional(),
+  }).parse(req.body);
+  const sets: string[] = [];
+  const vals: unknown[] = [id];
+  const push = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+  if (b.name !== undefined) push('name', b.name);
+  if (b.address !== undefined) push('address', b.address);
+  if (b.sector !== undefined) push('sector_id', await idOf('sectors', 'code', b.sector));
+  if (b.hospital !== undefined) push('hospital_id', b.hospital ? await idOf('hospitals', 'slug', b.hospital) : null);
+  if (b.phone !== undefined) push('phone_e164', b.phone);
+  if (b.lat !== undefined) push('lat', b.lat);
+  if (b.lng !== undefined) push('lng', b.lng);
+  if (b.isActive !== undefined) push('is_active', b.isActive);
+  if (!sets.length) throw badRequest('NOTHING_TO_UPDATE', 'No fields to update');
+  const r = await pool.query(`UPDATE clinics SET ${sets.join(', ')} WHERE id = $1`, vals);
+  if (!r.rowCount) throw notFound('Clinic');
+  await audit(req, 'clinic.update', 'clinic', id, { fields: Object.keys(b) });
+  invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
+  res.json({ ok: true });
+});
+
+// ── Directory profiles (visible, not bookable) and claims ────────────────
+manageRouter.post('/doctors/:id/directory', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const b = z.object({ show: z.boolean(), clearOptOut: z.boolean().default(false) }).parse(req.body ?? {});
+  const { rows } = await pool.query(`SELECT directory_opt_out FROM doctors WHERE id = $1`, [id]);
+  if (!rows[0]) throw notFound('Doctor');
+  if (b.show && rows[0].directory_opt_out && !b.clearOptOut) {
+    throw conflict('OPTED_OUT', 'This doctor asked to be removed. Only re-add them if they asked you to (tick the confirmation).');
+  }
+  await pool.query(
+    `UPDATE doctors SET in_directory = $2, directory_opt_out = CASE WHEN $3 THEN false ELSE directory_opt_out END WHERE id = $1`,
+    [id, b.show, b.clearOptOut]);
+  await audit(req, b.show ? 'doctor.directory_show' : 'doctor.directory_hide', 'doctor', id, { clearOptOut: b.clearOptOut });
+  invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
+  res.json({ ok: true });
+});
+
+/** Show every hidden doctor that has a clinic, except those who opted out. */
+manageRouter.post('/directory/bulk-add', superAdmin, async (req, res) => {
+  const r = await pool.query(
+    `UPDATE doctors d SET in_directory = true
+     WHERE NOT d.is_listed AND NOT d.in_directory AND NOT d.directory_opt_out
+       AND EXISTS (SELECT 1 FROM practices p JOIN clinics c ON c.id = p.clinic_id AND c.is_active
+                   WHERE p.doctor_id = d.id AND p.is_active)
+     RETURNING d.id`);
+  await audit(req, 'doctor.directory_bulk_add', 'doctor', null, { count: r.rowCount });
+  invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
+  res.json({ added: r.rowCount });
+});
+
+manageRouter.get('/claims', superAdmin, async (req, res) => {
+  const { status } = z.object({ status: z.enum(['pending', 'all']).default('pending') }).parse(req.query);
+  const { rows } = await pool.query(
+    `SELECT pc.id, pc.kind, pc.requester, pc.relation, pc.phone_e164 AS phone, pc.pmdc_number AS "pmdcNumber",
+            pc.message, pc.status, pc.created_at AS "createdAt", d.id AS "doctorId", d.full_name AS "doctorName"
+     FROM profile_claims pc JOIN doctors d ON d.id = pc.doctor_id
+     WHERE ($1 = 'all' OR pc.status = 'pending')
+     ORDER BY pc.created_at DESC LIMIT 200`,
+    [status]);
+  res.json({ claims: rows });
+});
+
+manageRouter.post('/claims/:id/resolve', superAdmin, async (req, res) => {
+  const { id } = z.object({ id: z.uuid() }).parse(req.params);
+  const { status } = z.object({ status: z.enum(['done', 'rejected']) }).parse(req.body);
+  await withTransaction(async (c) => {
+    const { rows } = await c.query(
+      `UPDATE profile_claims SET status = $2, resolved_by = $3, resolved_at = now()
+       WHERE id = $1 AND status = 'pending' RETURNING doctor_id, kind`,
+      [id, status, req.user!.id]);
+    if (!rows[0]) throw notFound('Pending claim');
+    // A completed removal request hides the profile everywhere and blocks future bulk re-adds.
+    if (status === 'done' && rows[0].kind === 'remove') {
+      await c.query(`UPDATE doctors SET in_directory = false, directory_opt_out = true, is_listed = false WHERE id = $1`, [rows[0].doctor_id]);
+    }
+    await audit(req, `claim.${status}`, 'profile_claim', id, { kind: rows[0].kind, doctorId: rows[0].doctor_id }, c);
+  });
+  invalidatePublicCache();
+  scheduleSiteRebuild('directory change');
+  res.json({ ok: true });
+});
+
 // ── Staff accounts (super_admin) ──────────────────────────────────────────
 const staffSchema = z.object({
   role: z.enum(['doctor', 'clinic_admin', 'super_admin']),
